@@ -181,6 +181,29 @@ router.post("/", async (req, res) => {
       }
     }
 
+    // Lançamento financeiro do pedido (Entrada).
+    // Reposto aqui: a integração existia e foi removida sem querer na reescrita
+    // do commit a04184b, deixando o financeiro sem as receitas dos pedidos.
+    // Fica dentro da transação para não existir pedido sem o lançamento.
+    let nomePagador = "Cliente";
+    if (revendedor_id) {
+      const r = await client.query(
+        "SELECT COALESCE(razao_social, nome_contato) AS nome FROM revendedores WHERE id = $1",
+        [revendedor_id]
+      );
+      nomePagador = r.rows[0]?.nome || "Revendedor";
+    } else if (cliente_id) {
+      const c = await client.query("SELECT nome FROM clientes WHERE id = $1", [cliente_id]);
+      nomePagador = c.rows[0]?.nome || "Cliente";
+    }
+
+    await client.query(
+      `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      ['Entrada', `Pedido #${pedidoId} - ${String(nomePagador).trim()}`, valor_total,
+       data_pedido || new Date(), 'Pendente', pedidoId]
+    );
+
     await client.query("COMMIT");
 
     // Incrementar uso do cupom (não bloqueia o pedido se falhar)
@@ -315,6 +338,31 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
       await client.query(`UPDATE produtos SET estoque = CASE id ${caseClause} END WHERE id IN (${ids})`, stockVals);
     }
 
+    // Mantém o lançamento financeiro em sincronia com o pedido editado.
+    // Se o pedido for anterior à correção e não tiver lançamento, cria agora.
+    const lanc = await client.query(
+      "SELECT id FROM lancamentos_financeiros WHERE pedido_id = $1", [id]
+    );
+    if (lanc.rows.length > 0) {
+      await client.query(
+        "UPDATE lancamentos_financeiros SET valor = $1, data_vencimento = $2 WHERE pedido_id = $3",
+        [valor_total, data_pedido, id]
+      );
+    } else {
+      const c = cliente_id
+        ? await client.query("SELECT nome FROM clientes WHERE id = $1", [cliente_id])
+        : { rows: [] };
+      const r = revendedor_id
+        ? await client.query("SELECT COALESCE(razao_social, nome_contato) AS nome FROM revendedores WHERE id = $1", [revendedor_id])
+        : { rows: [] };
+      const nomePagador = (r.rows[0]?.nome || c.rows[0]?.nome || "Cliente").trim();
+      await client.query(
+        `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        ['Entrada', `Pedido #${id} - ${nomePagador}`, valor_total, data_pedido, 'Pendente', id]
+      );
+    }
+
     await client.query("COMMIT");
     res.json({ message: "Pedido atualizado" });
   } catch (error) {
@@ -332,8 +380,20 @@ router.patch("/:id/status", requireRole('admin'), async (req, res) => {
   const { status } = req.body;
   try {
     await pool.query("UPDATE pedidos SET status = $1 WHERE id = $2", [status, id]);
+
+    // Pedido cancelado não pode seguir contando como receita a receber.
+    // Só remove o lançamento se ainda estiver Pendente: se já foi pago, o
+    // dinheiro entrou de fato e a baixa tem que ser decidida manualmente.
+    if (status === 'Cancelado') {
+      await pool.query(
+        "DELETE FROM lancamentos_financeiros WHERE pedido_id = $1 AND status = 'Pendente'",
+        [id]
+      );
+    }
+
     res.json({ message: "Status atualizado" });
   } catch (error) {
+    console.error("Erro ao atualizar status do pedido:", error);
     res.status(500).json({ error: "Erro ao atualizar status" });
   }
 });
