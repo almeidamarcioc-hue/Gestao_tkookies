@@ -105,10 +105,15 @@ router.post("/", async (req, res) => {
 // LOGIN CLIENTE
 router.post("/login", async (req, res) => {
   const { login, senha } = req.body;
+  const loginInformado = String(login || "").trim();
   try {
-    const result = await pool.query("SELECT * FROM clientes WHERE login = $1", [login]);
-    if (result.rows.length > 0) {
-      const user = result.rows[0];
+    // Busca case-insensitive; o match exato vem primeiro para desempatar
+    // cadastros que diferem apenas por maiúsculas/minúsculas.
+    const result = await pool.query(
+      "SELECT * FROM clientes WHERE LOWER(login) = LOWER($1) ORDER BY (login = $1) DESC, id ASC",
+      [loginInformado]
+    );
+    for (const user of result.rows) {
       const isBcrypt = user.senha && (user.senha.startsWith('$2b$') || user.senha.startsWith('$2a$'));
       let isValid = false;
       if (isBcrypt) {
@@ -127,12 +132,15 @@ router.post("/login", async (req, res) => {
         res.json({ ...usuarioSemSenha, token });
         return;
       }
-    } else {
-      // Se não achou em clientes, tenta em revendedores
-      const resRev = await pool.query("SELECT * FROM revendedores WHERE login = $1", [login]);
+    }
+    {
+      // Nenhum cliente validou — tenta em revendedores
+      const resRev = await pool.query(
+        "SELECT * FROM revendedores WHERE LOWER(login) = LOWER($1) ORDER BY (login = $1) DESC, id ASC",
+        [loginInformado]
+      );
 
-      if (resRev.rows.length > 0) {
-        const rev = resRev.rows[0];
+      for (const rev of resRev.rows) {
         const isBcryptRev = rev.senha && (rev.senha.startsWith('$2b$') || rev.senha.startsWith('$2a$'));
         let isValid = false;
         if (isBcryptRev) {
@@ -175,7 +183,9 @@ router.post("/admin/login", async (req, res) => {
   if (!process.env.ADMIN_LOGIN || !process.env.ADMIN_SENHA) {
     return res.status(500).json({ error: 'Configuração de admin ausente no servidor' });
   }
-  if (login === process.env.ADMIN_LOGIN && senha === process.env.ADMIN_SENHA) {
+  const loginInformado = String(login || "").trim().toLowerCase();
+  const loginEsperado = String(process.env.ADMIN_LOGIN).trim().toLowerCase();
+  if (loginInformado === loginEsperado && senha === process.env.ADMIN_SENHA) {
     const token = jwt.sign({ id: 0, role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '30d' });
     res.json({ token, role: 'admin' });
   } else {
