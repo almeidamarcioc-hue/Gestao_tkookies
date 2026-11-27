@@ -238,6 +238,34 @@ router.put("/:id", authenticateToken, async (req, res) => {
   }
 });
 
+// REDEFINIR SENHA (admin) — não exige a senha atual do cliente.
+// A senha é gravada com hash; não há como recuperá-la depois, só redefinir.
+router.patch("/:id/senha", authenticateToken, requireRole('admin'), async (req, res) => {
+  const { id } = req.params;
+  const { nova_senha } = req.body;
+
+  if (!nova_senha || String(nova_senha).trim().length < 4) {
+    return res.status(400).json({ error: "Informe uma senha com pelo menos 4 caracteres." });
+  }
+
+  try {
+    const existe = await pool.query("SELECT id, login FROM clientes WHERE id = $1", [id]);
+    if (existe.rows.length === 0) {
+      return res.status(404).json({ error: "Cliente não encontrado" });
+    }
+    if (!existe.rows[0].login) {
+      return res.status(400).json({ error: "Este cliente não possui login de acesso. Defina um login antes de cadastrar a senha." });
+    }
+
+    const hashedSenha = await hashPassword(String(nova_senha).trim());
+    await pool.query("UPDATE clientes SET senha = $1 WHERE id = $2", [hashedSenha, id]);
+    res.json({ message: "Senha redefinida com sucesso!" });
+  } catch (error) {
+    console.error("Erro ao redefinir senha do cliente:", error);
+    res.status(500).json({ error: "Erro ao redefinir senha", details: error.message });
+  }
+});
+
 // DELETAR
 router.delete("/:id", authenticateToken, requireRole('admin'), async (req, res) => {
   const { id } = req.params;

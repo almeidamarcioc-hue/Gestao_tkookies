@@ -2,14 +2,17 @@ import { useState, useEffect } from "react";
 import api from "../services/api";
 import { 
   Box, Button, TextField, Typography, Paper, Table, TableBody, TableCell, 
-  TableHead, TableRow, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Container, Grid, TablePagination 
+  TableHead, TableRow, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Container, Grid, TablePagination,
+  InputAdornment, Divider, Alert
 } from "@mui/material";
-import { Edit, Delete } from "@mui/icons-material";
+import { Edit, Delete, Visibility, VisibilityOff, LockReset } from "@mui/icons-material";
 
 export default function Clients() {
   const [clientes, setClientes] = useState([]);
   const [open, setOpen] = useState(false);
   const [editItem, setEditItem] = useState(null);
+  const [novaSenha, setNovaSenha] = useState("");
+  const [verSenha, setVerSenha] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   
   // Paginação
@@ -37,6 +40,8 @@ export default function Clients() {
 
   function handleEdit(item) {
     setEditItem({ ...item });
+    setNovaSenha("");
+    setVerSenha(false);
     setOpen(true);
   }
 
@@ -55,7 +60,13 @@ export default function Clients() {
         is_revendedor: editItem.is_revendedor || false,
       };
       await api.put(`/clientes/${editItem.id}`, payload);
-      alert("Cliente atualizado!");
+
+      // Redefinição de senha é um endpoint separado (admin não informa a senha atual)
+      if (novaSenha.trim()) {
+        await api.patch(`/clientes/${editItem.id}/senha`, { nova_senha: novaSenha.trim() });
+      }
+
+      alert(novaSenha.trim() ? "Cliente atualizado e senha redefinida!" : "Cliente atualizado!");
       setOpen(false);
       carregarClientes();
     } catch (err) {
@@ -151,6 +162,61 @@ export default function Clients() {
                 <Grid item xs={12} md={4}><TextField label="Complemento" fullWidth value={editItem.complemento} onChange={e => setEditItem({...editItem, complemento: e.target.value})} /></Grid>
                 <Grid item xs={12} md={4}><TextField label="Bairro" fullWidth value={editItem.bairro} onChange={e => setEditItem({...editItem, bairro: e.target.value})} /></Grid>
                 <Grid item xs={12} md={4}><TextField label="Cidade" fullWidth value={editItem.cidade} onChange={e => setEditItem({...editItem, cidade: e.target.value})} /></Grid>
+
+                {/* ─── Dados de acesso ─────────────────────────────── */}
+                <Grid item xs={12}>
+                  <Divider sx={{ my: 1 }} />
+                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                    Dados de acesso
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Login"
+                    fullWidth
+                    value={editItem.login || ""}
+                    InputProps={{ readOnly: true }}
+                    helperText={editItem.login ? "Login usado pelo cliente para entrar na loja" : "Cliente sem login (cadastro manual)"}
+                  />
+                </Grid>
+
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Nova senha"
+                    fullWidth
+                    type={verSenha ? "text" : "password"}
+                    value={novaSenha}
+                    onChange={e => setNovaSenha(e.target.value)}
+                    disabled={!editItem.login}
+                    placeholder="Deixe em branco para manter a atual"
+                    helperText={editItem.login
+                      ? "Preencha apenas se quiser definir uma nova senha"
+                      : "Defina um login antes de cadastrar uma senha"}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setVerSenha(v => !v)}
+                            edge="end"
+                            tabIndex={-1}
+                            aria-label={verSenha ? "Ocultar senha" : "Mostrar senha"}
+                          >
+                            {verSenha ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <Alert severity="info" icon={<LockReset />} sx={{ py: 0.5 }}>
+                    A senha atual não pode ser exibida: ela é guardada de forma criptografada
+                    (via única), por segurança. É possível apenas <strong>definir uma nova</strong> —
+                    use o olhinho para conferir o que digitou antes de salvar.
+                  </Alert>
+                </Grid>
               </Grid>
             </Box>
           )}
