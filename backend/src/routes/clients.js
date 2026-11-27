@@ -13,7 +13,9 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
   const search = req.query.search || "";
 
   try {
-    let query = "SELECT * FROM clientes";
+    // Nunca expor o hash da senha na listagem
+    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, created_at";
+    let query = `SELECT ${COLUNAS} FROM clientes`;
     let countQuery = "SELECT COUNT(*) as total FROM clientes";
     let params = [];
     
@@ -121,7 +123,8 @@ router.post("/login", async (req, res) => {
       }
       if (isValid) {
         const token = jwt.sign({ id: user.id, role: user.role || 'cliente' }, process.env.JWT_SECRET, { expiresIn: '1h' });
-        res.json({ ...user, token });
+        const { senha: _omitida, ...usuarioSemSenha } = user;
+        res.json({ ...usuarioSemSenha, token });
         return;
       }
     } else {

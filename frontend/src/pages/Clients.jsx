@@ -42,12 +42,24 @@ export default function Clients() {
 
   async function handleSaveEdit() {
     try {
-      await api.put(`/clientes/${editItem.id}`, editItem);
+      // Envia apenas os campos editáveis. Nunca reenviar "senha" (a listagem
+      // trazia o hash e o backend interpretava como troca de senha -> 400).
+      const payload = {
+        nome: editItem.nome,
+        telefone: editItem.telefone,
+        endereco: editItem.endereco,
+        numero: editItem.numero,
+        complemento: editItem.complemento,
+        bairro: editItem.bairro,
+        cidade: editItem.cidade,
+        is_revendedor: editItem.is_revendedor || false,
+      };
+      await api.put(`/clientes/${editItem.id}`, payload);
       alert("Cliente atualizado!");
       setOpen(false);
       carregarClientes();
     } catch (err) {
-      alert("Erro ao atualizar.");
+      alert("Erro ao atualizar: " + (err.response?.data?.error || err.message));
     }
   }
 
