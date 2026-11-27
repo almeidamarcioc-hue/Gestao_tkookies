@@ -6,7 +6,10 @@ const router = Router();
 // Cache em memória para listagem de combos
 let combosCache = null;
 let combosCacheAt = 0;
-const COMBOS_CACHE_TTL = 5 * 60 * 1000; // 5 minutos
+// TTL curto de proposito: em serverless cada instancia tem seu proprio cache,
+// entao invalidar na gravacao nao alcanca as outras. Com 30s a janela de
+// dado desatualizado fica pequena o bastante para nao atrapalhar os pedidos.
+const COMBOS_CACHE_TTL = 30 * 1000; // 30 segundos
 
 function invalidateCombosCache() {
   combosCache = null;

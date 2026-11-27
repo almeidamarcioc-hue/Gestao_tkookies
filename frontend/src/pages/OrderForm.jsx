@@ -65,27 +65,35 @@ export default function OrderForm({ clientUser, isAdmin }) {
   const { data: produtosData } = useQuery({
     queryKey: ['produtos'],
     queryFn: () => api.get("/produtos").then(res => res.data),
-    staleTime: 5 * 60 * 1000, // 5 minutos
+    staleTime: 0,                 // cadastros devem refletir de imediato no pedido
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { data: combosData } = useQuery({
     queryKey: ['combos'],
     queryFn: () => api.get("/combos?apenas_ativos=true").then(res => res.data),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { data: clientesData } = useQuery({
     queryKey: ['clientes'],
     queryFn: () => api.get("/clientes?limit=1000").then(res => res.data.data || res.data),
     enabled: isAdmin,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { data: revendedoresData } = useQuery({
     queryKey: ['revendedores'],
     queryFn: () => api.get("/revendedores").then(res => res.data),
     enabled: isAdmin,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   useEffect(() => {
