@@ -19,7 +19,7 @@ function invalidateProductsCache() {
 }
 
 // Função auxiliar para buscar produtos (evita duplicação de código)
-async function fetchProducts() {
+async function fetchProducts(baseUrl = "") {
   const result = await pool.query(`
       SELECT p.*,
              i.id as ing_id,
@@ -37,11 +37,13 @@ async function fetchProducts() {
              pagg.nome as agg_nome,
              pa.preco as agg_preco,
              pagg.estoque as agg_estoque,
+             pagg_img.id as agg_img_id,
              pagg_img.imagem as agg_imagem,
              pb.brinde_produto_id as brinde_id,
              pbp.nome as brinde_nome,
              pb.tipo_quantidade as brinde_tipo_quantidade,
              pbp.estoque as brinde_estoque,
+             pbp_img.id as brinde_img_id,
              pbp_img.imagem as brinde_imagem
       FROM produtos p
       LEFT JOIN produto_ingredientes pi ON p.id = pi.produto_id
@@ -117,7 +119,9 @@ async function fetchProducts() {
     if (row.img_id && !productsMap.get(row.id).imagens.some(img => img.id === row.img_id)) {
       productsMap.get(row.id).imagens.push({
         id: row.img_id,
-        imagem: row.img_conteudo,
+        // Na listagem a imagem vai como URL (carregada sob demanda pelo navegador),
+        // nao embutida em base64 — isso derrubava o payload para ~14MB.
+        imagem: baseUrl ? `${baseUrl}/produtos/imagem/${row.img_id}` : row.img_conteudo,
         eh_capa: row.img_eh_capa === 1 || row.img_eh_capa === true
       });
     }
@@ -128,7 +132,7 @@ async function fetchProducts() {
         nome: row.agg_nome,
         preco: row.agg_preco,
         estoque: row.agg_estoque,
-        imagem: row.agg_imagem
+        imagem: (baseUrl && row.agg_img_id) ? `${baseUrl}/produtos/imagem/${row.agg_img_id}` : row.agg_imagem
       });
     }
 
@@ -138,7 +142,7 @@ async function fetchProducts() {
         nome: row.brinde_nome,
         tipo_quantidade: row.brinde_tipo_quantidade || 'unidade',
         estoque: row.brinde_estoque,
-        imagem: row.brinde_imagem
+        imagem: (baseUrl && row.brinde_img_id) ? `${baseUrl}/produtos/imagem/${row.brinde_img_id}` : row.brinde_imagem
       });
     }
   });
@@ -153,7 +157,8 @@ router.get("/", async (req, res) => {
     if (productsCache && (Date.now() - productsCacheAt) < PRODUCTS_CACHE_TTL) {
       return res.json(productsCache);
     }
-    const produtos = await fetchProducts();
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const produtos = await fetchProducts(baseUrl);
     productsCache = produtos;
     productsCacheAt = Date.now();
     res.json(produtos);
@@ -164,7 +169,7 @@ router.get("/", async (req, res) => {
       try {
         await initDatabase();
         console.log("✅ Migração concluída. Tentando buscar produtos novamente...");
-        const produtosRetry = await fetchProducts();
+        const produtosRetry = await fetchProducts(`${req.protocol}://${req.get('host')}`);
         return res.json(produtosRetry);
       } catch (retryError) {
         console.error("❌ Erro fatal após tentativa de migração:", retryError);
@@ -178,6 +183,30 @@ router.get("/", async (req, res) => {
 });
 
 // OBTER UM PRODUTO (Para edição)
+// SERVE UMA IMAGEM DE PRODUTO (usada pela listagem, que nao embute mais base64)
+router.get("/imagem/:imgId", async (req, res) => {
+  const { imgId } = req.params;
+  try {
+    const r = await pool.query("SELECT imagem FROM produto_imagens WHERE id = $1", [imgId]);
+    const dataUri = r.rows[0]?.imagem;
+    if (!dataUri) return res.status(404).send("Imagem nao encontrada");
+
+    const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUri);
+    if (!m) return res.status(415).send("Formato de imagem nao suportado");
+
+    const buffer = Buffer.from(m[2], "base64");
+    res.setHeader("Content-Type", m[1]);
+    res.setHeader("Content-Length", buffer.length);
+    // Imagem so muda quando o produto e reeditado (e o id muda), entao pode
+    // ficar bastante tempo no cache do navegador.
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    return res.end(buffer);
+  } catch (error) {
+    console.error("Erro ao servir imagem do produto:", error);
+    return res.status(500).send("Erro ao carregar imagem");
+  }
+});
+
 router.get("/:id", async (req, res) => {
   const { id } = req.params;
   try {
@@ -502,10 +531,26 @@ router.put("/:id", authenticateToken, requireRole('admin'), async (req, res) => 
       );
     }
 
+    // IMPORTANTE: a listagem devolve a imagem como URL, nao como base64. Se a tela
+    // reenviar essa URL ao salvar, precisamos recuperar o conteudo original gravado —
+    // caso contrario a imagem seria substituida pelo proprio link e se perderia.
+    const existentesRes = await client.query(
+      "SELECT id, imagem FROM produto_imagens WHERE produto_id = $1", [id]
+    );
+    const imagensExistentes = new Map(existentesRes.rows.map(r => [String(r.id), r.imagem]));
+
     // Atualiza imagens (remove antigas e insere novas para simplificar)
     await client.query("DELETE FROM produto_imagens WHERE produto_id = $1", [id]);
 
-    const imagensValidas = (imagens || []).filter(img => img.imagem);
+    const imagensValidas = (imagens || [])
+      .map(img => {
+        const conteudo = String(img.imagem || "");
+        if (conteudo.startsWith("data:")) return img;           // upload novo
+        const original = imagensExistentes.get(String(img.id));  // veio como URL
+        return original ? { ...img, imagem: original } : null;
+      })
+      .filter(img => img && img.imagem);
+
     if (imagensValidas.length > 0) {
       const vals = [];
       const placeholders = imagensValidas.map((img, i) => {
