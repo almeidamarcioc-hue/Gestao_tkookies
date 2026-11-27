@@ -3,18 +3,90 @@ import { pool } from "../db/index.js";
 
 const router = Router();
 
+// Seleciona os pedidos que ainda não possuem lançamento financeiro.
+// Finalizado entra como Pago; os demais como Pendente. Cancelados ficam de fora.
+const SELECT_PEDIDOS_SEM_LANCAMENTO = `
+  SELECT 'Entrada' AS tipo,
+         'Pedido #' || p.id || ' - ' ||
+           COALESCE(NULLIF(TRIM(c.nome), ''), NULLIF(TRIM(r.razao_social), ''),
+                    NULLIF(TRIM(r.nome_contato), ''), 'Cliente') AS descricao,
+         COALESCE(p.valor_total, 0) AS valor,
+         p.data_pedido::date AS data_vencimento,
+         CASE WHEN p.status = 'Finalizado' THEN 'Pago' ELSE 'Pendente' END AS status,
+         p.id AS pedido_id
+  FROM pedidos p
+  LEFT JOIN clientes c ON c.id = p.cliente_id
+  LEFT JOIN revendedores r
+    ON r.id = COALESCE(p.revendedor_id,
+                       CASE WHEN p.tipo_cliente = 'revendedor' THEN p.cliente_id END)
+  WHERE p.status <> 'Cancelado'
+    AND NOT EXISTS (
+      SELECT 1 FROM lancamentos_financeiros l WHERE l.pedido_id = p.id
+    )
+`;
+
+// RETROATIVO: gera os lançamentos dos pedidos antigos que ficaram sem financeiro
+// (a integração foi removida por engano no commit a04184b).
+// Por padrão roda em simulação; só grava com dry_run = false.
+router.post("/backfill-pedidos", async (req, res) => {
+  const dryRun = req.body?.dry_run !== false;
+  const client = await pool.connect();
+  try {
+    const previa = await client.query(`${SELECT_PEDIDOS_SEM_LANCAMENTO} ORDER BY data_vencimento`);
+    const linhas = previa.rows;
+    const resumo = {
+      total: linhas.length,
+      pagos: linhas.filter(l => l.status === 'Pago').length,
+      pendentes: linhas.filter(l => l.status === 'Pendente').length,
+      valor_total: linhas.reduce((a, l) => a + Number(l.valor || 0), 0),
+    };
+
+    if (dryRun) {
+      return res.json({ dry_run: true, resumo, amostra: linhas.slice(0, 10) });
+    }
+
+    await client.query("BEGIN");
+    const ins = await client.query(`
+      INSERT INTO lancamentos_financeiros
+        (tipo, descricao, valor, data_vencimento, status, pedido_id)
+      ${SELECT_PEDIDOS_SEM_LANCAMENTO}
+      RETURNING id
+    `);
+    await client.query("COMMIT");
+
+    res.json({ dry_run: false, criados: ins.rowCount, resumo });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro no retroativo do financeiro:", error);
+    res.status(500).json({ error: "Erro ao gerar lançamentos retroativos", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
 // LISTAR LANÇAMENTOS
 router.get("/", async (req, res) => {
   try {
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate, tipo, status } = req.query;
     let query = "SELECT * FROM lancamentos_financeiros";
     const params = [];
+    const where = [];
 
     if (startDate && endDate) {
-      query += " WHERE data_vencimento BETWEEN $1::date AND $2::date";
       params.push(startDate, endDate);
+      where.push(`data_vencimento BETWEEN $${params.length - 1}::date AND $${params.length}::date`);
+    }
+    // "Todos" é representado pela ausência do parâmetro
+    if (tipo) {
+      params.push(tipo);
+      where.push(`tipo = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      where.push(`status = $${params.length}`);
     }
 
+    if (where.length > 0) query += " WHERE " + where.join(" AND ");
     query += " ORDER BY data_vencimento ASC";
     const result = await pool.query(query, params);
     res.json(result.rows);

@@ -17,6 +17,8 @@ export default function Financial() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showOnlyTithe, setShowOnlyTithe] = useState(false);
+  const [filtroTipo, setFiltroTipo] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState('');
   const [installmentDialogOpen, setInstallmentDialogOpen] = useState(false);
   
   // Estado do Formulário
@@ -40,6 +42,8 @@ export default function Financial() {
         params.startDate = startDate;
         params.endDate = endDate;
       }
+      if (filtroTipo) params.tipo = filtroTipo;
+      if (filtroStatus) params.status = filtroStatus;
 
       const [dashRes, listRes] = await Promise.all([
         api.get('/financeiro/dashboard', { params }),
@@ -163,6 +167,30 @@ export default function Financial() {
             InputLabelProps={{ shrink: true }} 
             size="small"
           />
+          <TextField
+            select
+            label="Tipo"
+            value={filtroTipo}
+            onChange={(e) => setFiltroTipo(e.target.value)}
+            size="small"
+            sx={{ minWidth: 140 }}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            <MenuItem value="Entrada">Entrada</MenuItem>
+            <MenuItem value="Saída">Saída</MenuItem>
+          </TextField>
+          <TextField
+            select
+            label="Status"
+            value={filtroStatus}
+            onChange={(e) => setFiltroStatus(e.target.value)}
+            size="small"
+            sx={{ minWidth: 140 }}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            <MenuItem value="Pendente">Pendente</MenuItem>
+            <MenuItem value="Pago">Pago</MenuItem>
+          </TextField>
           <FormControlLabel
             control={
               <Switch
