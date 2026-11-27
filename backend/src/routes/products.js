@@ -152,12 +152,17 @@ async function fetchProducts(baseUrl = "") {
 
 // LISTAR PRODUTOS (Com ingredientes e custos base)
 router.get("/", async (req, res) => {
+  // Atras do proxy da Vercel o req.protocol vem como http; usar o cabecalho
+  // encaminhado evita gerar URL http numa pagina https (bloqueio de conteudo misto).
+  // Declarado fora do try porque o caminho de retry (catch) tambem usa.
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const baseUrl = `${proto}://${req.get('host')}`;
+
   try {
     // Serve do cache se ainda válido
     if (productsCache && (Date.now() - productsCacheAt) < PRODUCTS_CACHE_TTL) {
       return res.json(productsCache);
     }
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
     const produtos = await fetchProducts(baseUrl);
     productsCache = produtos;
     productsCacheAt = Date.now();
@@ -169,7 +174,7 @@ router.get("/", async (req, res) => {
       try {
         await initDatabase();
         console.log("✅ Migração concluída. Tentando buscar produtos novamente...");
-        const produtosRetry = await fetchProducts(`${req.protocol}://${req.get('host')}`);
+        const produtosRetry = await fetchProducts(baseUrl);
         return res.json(produtosRetry);
       } catch (retryError) {
         console.error("❌ Erro fatal após tentativa de migração:", retryError);
