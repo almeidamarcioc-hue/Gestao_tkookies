@@ -14,7 +14,7 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
 
   try {
     // Nunca expor o hash da senha na listagem
-    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, created_at";
+    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, created_at, (senha IS NOT NULL AND senha <> '') AS tem_senha";
     let query = `SELECT ${COLUNAS} FROM clientes`;
     let countQuery = "SELECT COUNT(*) as total FROM clientes";
     let params = [];
@@ -204,9 +204,30 @@ router.put("/:id", authenticateToken, async (req, res) => {
   if (req.user.role !== 'admin' && req.user.id !== parseInt(id)) {
     return res.status(403).json({ error: "Permissão negada" });
   }
-  const { nome, telefone, endereco, numero, complemento, bairro, cidade, senha, senha_atual, is_revendedor } = req.body;
+  const { nome, telefone, endereco, numero, complemento, bairro, cidade, senha, senha_atual, is_revendedor, login } = req.body;
+  const isAdmin = req.user.role === 'admin';
   console.log("Atualizando cliente:", id);
   try {
+    // Alteração de login é exclusiva do admin (o cliente não muda o próprio login).
+    // Checagem de duplicidade é case-insensitive para evitar cadastros como
+    // "Fulano@x.com" e "fulano@x.com" convivendo como contas distintas.
+    let alterarLogin = false;
+    let loginFinal = null;
+    if (isAdmin && login !== undefined) {
+      alterarLogin = true;
+      const limpo = String(login || "").trim();
+      loginFinal = limpo === "" ? null : limpo;
+      if (loginFinal) {
+        const dup = await pool.query(
+          "SELECT id FROM clientes WHERE LOWER(login) = LOWER($1) AND id <> $2",
+          [loginFinal, id]
+        );
+        if (dup.rows.length > 0) {
+          return res.status(409).json({ error: `O login "${loginFinal}" já está em uso por outro cliente (id ${dup.rows[0].id}).` });
+        }
+      }
+    }
+
     if (senha && senha.trim() !== "") {
       // Validar senha atual
       if (!senha_atual) {
@@ -221,15 +242,17 @@ router.put("/:id", authenticateToken, async (req, res) => {
       }
 
       const hashedSenha = await hashPassword(senha);
-      await pool.query(
-        "UPDATE clientes SET nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, senha = $8, is_revendedor = $9 WHERE id = $10",
-        [nome, telefone, endereco, numero, complemento, bairro, cidade, hashedSenha, is_revendedor || false, id]
-      );
+      const campos = "nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, senha = $8, is_revendedor = $9"
+        + (alterarLogin ? ", login = $11" : "");
+      const valores = [nome, telefone, endereco, numero, complemento, bairro, cidade, hashedSenha, is_revendedor || false, id];
+      if (alterarLogin) valores.push(loginFinal);
+      await pool.query(`UPDATE clientes SET ${campos} WHERE id = $10`, valores);
     } else {
-      await pool.query(
-        "UPDATE clientes SET nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, is_revendedor = $8 WHERE id = $9",
-        [nome, telefone, endereco, numero, complemento, bairro, cidade, is_revendedor || false, id]
-      );
+      const campos = "nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, is_revendedor = $8"
+        + (alterarLogin ? ", login = $10" : "");
+      const valores = [nome, telefone, endereco, numero, complemento, bairro, cidade, is_revendedor || false, id];
+      if (alterarLogin) valores.push(loginFinal);
+      await pool.query(`UPDATE clientes SET ${campos} WHERE id = $9`, valores);
     }
     res.json({ message: "Cliente atualizado!" });
   } catch (error) {

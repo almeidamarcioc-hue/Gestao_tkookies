@@ -3,9 +3,9 @@ import api from "../services/api";
 import { 
   Box, Button, TextField, Typography, Paper, Table, TableBody, TableCell, 
   TableHead, TableRow, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Container, Grid, TablePagination,
-  InputAdornment, Divider, Alert
+  InputAdornment, Divider, Alert, Chip, Tooltip
 } from "@mui/material";
-import { Edit, Delete, Visibility, VisibilityOff, LockReset } from "@mui/icons-material";
+import { Edit, Delete, Visibility, VisibilityOff, LockReset, CheckCircle, WarningAmber } from "@mui/icons-material";
 
 export default function Clients() {
   const [clientes, setClientes] = useState([]);
@@ -58,6 +58,7 @@ export default function Clients() {
         bairro: editItem.bairro,
         cidade: editItem.cidade,
         is_revendedor: editItem.is_revendedor || false,
+        login: (editItem.login || "").trim(),
       };
       await api.put(`/clientes/${editItem.id}`, payload);
 
@@ -109,6 +110,7 @@ export default function Clients() {
               <TableCell>Endereço</TableCell>
               <TableCell>Bairro</TableCell>
               <TableCell>Cidade</TableCell>
+              <TableCell align="center">Acesso</TableCell>
               <TableCell align="center">Ações</TableCell>
             </TableRow>
           </TableHead>
@@ -121,6 +123,21 @@ export default function Clients() {
                 <TableCell>{cli.endereco}, {cli.numero} {cli.complemento}</TableCell>
                 <TableCell>{cli.bairro}</TableCell>
                 <TableCell>{cli.cidade}</TableCell>
+                <TableCell align="center">
+                  {cli.login && cli.tem_senha ? (
+                    <Tooltip title={`Acesso ativo — login: ${cli.login}`}>
+                      <Chip size="small" color="success" variant="outlined" icon={<CheckCircle />} label="Ativo" />
+                    </Tooltip>
+                  ) : !cli.login ? (
+                    <Tooltip title="Cadastro incompleto: sem login e sem senha. Edite para liberar o acesso.">
+                      <Chip size="small" color="warning" icon={<WarningAmber />} label="Sem acesso" />
+                    </Tooltip>
+                  ) : (
+                    <Tooltip title={`Tem login (${cli.login}) mas ainda não tem senha definida.`}>
+                      <Chip size="small" color="warning" variant="outlined" icon={<WarningAmber />} label="Sem senha" />
+                    </Tooltip>
+                  )}
+                </TableCell>
                 <TableCell align="center">
                   <IconButton color="primary" onClick={() => handleEdit(cli)}><Edit /></IconButton>
                   <IconButton color="error" onClick={() => handleDelete(cli.id)}><Delete /></IconButton>
@@ -176,8 +193,9 @@ export default function Clients() {
                     label="Login"
                     fullWidth
                     value={editItem.login || ""}
-                    InputProps={{ readOnly: true }}
-                    helperText={editItem.login ? "Login usado pelo cliente para entrar na loja" : "Cliente sem login (cadastro manual)"}
+                    onChange={e => setEditItem({ ...editItem, login: e.target.value })}
+                    placeholder="ex: email@cliente.com"
+                    helperText="Login que o cliente usa para entrar na loja. Deixe em branco para remover o acesso."
                   />
                 </Grid>
 
@@ -188,11 +206,10 @@ export default function Clients() {
                     type={verSenha ? "text" : "password"}
                     value={novaSenha}
                     onChange={e => setNovaSenha(e.target.value)}
-                    disabled={!editItem.login}
                     placeholder="Deixe em branco para manter a atual"
-                    helperText={editItem.login
+                    helperText={editItem.tem_senha
                       ? "Preencha apenas se quiser definir uma nova senha"
-                      : "Defina um login antes de cadastrar uma senha"}
+                      : "Este cliente ainda não tem senha — defina uma para liberar o acesso"}
                     InputProps={{
                       endAdornment: (
                         <InputAdornment position="end">
