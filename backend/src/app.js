@@ -28,8 +28,18 @@ import { authenticateToken, requireRole } from "./middlewares/auth.js";
 
 const app = express();
 
-// Executa migrations automaticamente ao iniciar (idempotente)
-initDatabase().catch(err => console.error("Erro na migração automática:", err.message));
+// Executa migrations automaticamente ao iniciar (idempotente).
+// A promessa e criada uma vez por instancia; o gate mais abaixo faz cada
+// requisicao esperar por ela antes de ser atendida.
+const MIGRACAO_TIMEOUT_MS = 15000;
+let migracaoConcluida = false;
+const migracaoPromise = initDatabase()
+  .then(() => { migracaoConcluida = true; })
+  .catch(err => {
+    // Falha de migracao nao pode derrubar a API: loga e segue, como antes.
+    migracaoConcluida = true;
+    console.error("Erro na migração automática:", err.message);
+  });
 
 // Configuração CORS
 // Em produção defina FRONTEND_URL nas variáveis de ambiente do Vercel (ex: https://tkookies.vercel.app)
@@ -83,6 +93,24 @@ const loginLimiter = rateLimit({
 });
 app.use("/clientes/login", loginLimiter);
 app.use("/clientes/admin/login", loginLimiter);
+
+// Nenhuma requisicao e atendida antes das migrations terminarem. Sem isso, um
+// deploy que adiciona coluna responde 500 ate a migracao concluir, porque o
+// Express comeca a aceitar trafego enquanto o ALTER TABLE ainda roda.
+// Em instancia quente a promessa ja esta resolvida e o custo e zero.
+app.use(async (req, res, next) => {
+  if (migracaoConcluida) return next();
+  const limite = new Promise(resolve => {
+    const t = setTimeout(resolve, MIGRACAO_TIMEOUT_MS);
+    if (typeof t.unref === 'function') t.unref();
+  });
+  await Promise.race([migracaoPromise, limite]);
+  if (!migracaoConcluida) {
+    // Migracao travada nao pode deixar o site inteiro fora do ar.
+    console.warn("Migração ainda em andamento após o tempo limite; seguindo assim mesmo.");
+  }
+  next();
+});
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
