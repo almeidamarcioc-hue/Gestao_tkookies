@@ -282,6 +282,18 @@ export async function initDatabase() {
     // Garante colunas de acesso do revendedor em tabelas antigas (criadas sem login/senha)
     logs.push(await addColumnSafe("clientes", "ativo BOOLEAN DEFAULT TRUE"));
     logs.push(await addColumnSafe("clientes", "data_nascimento DATE"));
+
+    // Conta de caixa do lancamento: 'Banco' (Pix) ou 'Dinheiro' (especie).
+    logs.push(await addColumnSafe("lancamentos_financeiros", "conta VARCHAR(20)"));
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS saldos_iniciais (
+        conta VARCHAR(20) PRIMARY KEY,
+        saldo DECIMAL(10, 2) NOT NULL DEFAULT 0,
+        data_inicio DATE NOT NULL,
+        atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    logs.push("[saldos_iniciais] OK");
     // Telefone unico apenas entre cadastros ATIVOS: os inativos das mesclagens
     // mantem de proposito o telefone do cadastro que os absorveu.
     // Compara pelos ultimos 9 digitos, igual a verificacao de duplicidade.

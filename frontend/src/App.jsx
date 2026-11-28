@@ -20,6 +20,7 @@ import ComboForm from "./pages/ComboForm";
 import Inventory from "./pages/Inventory";
 import Settings from "./pages/Settings";
 import Financial from "./pages/Financial";
+import CashFlow from "./pages/CashFlow";
 import ClientRegister from "./pages/ClientRegister";
 import ClientProfile from "./pages/ClientProfile";
 import Cart from "./pages/Cart";
@@ -642,6 +643,7 @@ export default function App() {
 
                 <Button color="inherit" component={Link} to="/production" sx={{ fontSize: '13px', fontWeight: 500 }}>Produção</Button>
                 <Button color="inherit" component={Link} to="/financeiro" sx={{ fontSize: '13px', fontWeight: 500 }}>Financeiro</Button>
+                <Button color="inherit" component={Link} to="/fluxo-caixa" sx={{ fontSize: '13px', fontWeight: 500 }}>Fluxo de Caixa</Button>
                 <Button color="inherit" component={Link} to="/configuracoes" sx={{ fontSize: '13px', fontWeight: 500 }}>Config</Button>
 
                 <Button color="inherit" onClick={(e) => setAnchorPed(e.currentTarget)} sx={{ fontSize: '13px', fontWeight: 500 }}>Pedidos</Button>
@@ -791,6 +793,7 @@ export default function App() {
                 <ListItem disablePadding><ListItemButton component={Link} to="/estoque"><ListItemText primary="Estoque" /></ListItemButton></ListItem>
                 <ListItem disablePadding><ListItemButton component={Link} to="/production"><ListItemText primary="Produção" /></ListItemButton></ListItem>
                 <ListItem disablePadding><ListItemButton component={Link} to="/financeiro"><ListItemText primary="Financeiro" /></ListItemButton></ListItem>
+                <ListItem disablePadding><ListItemButton component={Link} to="/fluxo-caixa"><ListItemText primary="Fluxo de Caixa" /></ListItemButton></ListItem>
                 <ListItem disablePadding><ListItemButton component={Link} to="/configuracoes"><ListItemText primary="Configurações" /></ListItemButton></ListItem>
                 <ListItem disablePadding><ListItemButton component={Link} to="/relatorios/dizimo"><ListItemText primary="Relatório Dízimo" /></ListItemButton></ListItem>
                 <ListItem disablePadding><ListItemButton component={Link} to="/relatorios/top-produtos"><ListItemText primary="Top Produtos" /></ListItemButton></ListItem>
@@ -865,6 +868,7 @@ export default function App() {
           <Route path="/configuracoes" element={<ProtectedRoute isAllowed={isLoggedIn}><Settings /></ProtectedRoute>} />
           <Route path="/revendedores" element={<ProtectedRoute isAllowed={isLoggedIn}><Resellers /></ProtectedRoute>} />
           <Route path="/financeiro" element={<ProtectedRoute isAllowed={isLoggedIn}><Financial /></ProtectedRoute>} />
+          <Route path="/fluxo-caixa" element={<ProtectedRoute isAllowed={isLoggedIn}><CashFlow /></ProtectedRoute>} />
           <Route path="/production" element={<ProtectedRoute isAllowed={isLoggedIn}><Production /></ProtectedRoute>} />
           <Route path="/producao/:id" element={<ProtectedRoute isAllowed={isLoggedIn}><ProductionRecipe /></ProtectedRoute>} />
           <Route path="/relatorios/dizimo" element={<ProtectedRoute isAllowed={isLoggedIn}><TitheReport /></ProtectedRoute>} />

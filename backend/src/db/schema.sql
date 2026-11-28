@@ -160,6 +160,14 @@ CREATE TABLE IF NOT EXISTS revendedores (
   senha VARCHAR(255),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- Saldo inicial de cada conta de caixa, ponto de partida do fluxo de caixa.
+CREATE TABLE IF NOT EXISTS saldos_iniciais (
+  conta VARCHAR(20) PRIMARY KEY,
+  saldo DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  data_inicio DATE NOT NULL,
+  atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Telefone unico entre cadastros ativos (inativos de mesclagem repetem de proposito).
 CREATE UNIQUE INDEX IF NOT EXISTS clientes_telefone_ativo_uidx
   ON clientes (RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 9))
@@ -181,6 +189,7 @@ CREATE TABLE IF NOT EXISTS lancamentos_financeiros (
   data_vencimento DATE NOT NULL,
   status VARCHAR(20) DEFAULT 'Pendente',
   pedido_id INT,
+  conta VARCHAR(20),
   parcela_numero INT DEFAULT 1,
   total_parcelas INT DEFAULT 1,
   group_id VARCHAR(50),

@@ -1,9 +1,22 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.15";
+export const APP_VERSION = "1.00.16";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.16",
+    data: "2026-11-28",
+    descricao: "Contas de caixa (Banco e Dinheiro) e tela de Fluxo de Caixa",
+    itens: [
+      "Pedido pago em Pix entra na conta Banco; pago em dinheiro, na conta Dinheiro — a classificacao e automatica",
+      "Lancamento manual ganhou o campo Conta, que vem como Banco e pode ser trocado para Dinheiro",
+      "O Financeiro ganhou coluna e filtro por conta",
+      "Nova tela Fluxo de Caixa: saldo por conta, movimento diario com saldo acumulado e totais do periodo",
+      "O fluxo de caixa parte de um saldo inicial que voce informa por conta, para o saldo bater com o caixa real e com o extrato",
+      "Lancamentos ainda pendentes aparecem separados, como a receber e a pagar, sem entrar no saldo realizado",
+    ],
+  },
   {
     version: "1.00.15",
     data: "2026-11-28",

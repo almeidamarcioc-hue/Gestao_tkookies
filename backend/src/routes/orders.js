@@ -5,6 +5,12 @@ import { requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
+// Pix entra na conta Banco; especie, na conta Dinheiro. Qualquer outra forma
+// cai em Banco, que e o padrao do sistema.
+function contaDoPagamento(formaPagamento) {
+  return String(formaPagamento || '').toLowerCase().includes('dinheiro') ? 'Dinheiro' : 'Banco';
+}
+
 // MIGRACAO: pedidos de revenda antigos guardavam o id do revendedor em
 // cliente_id, que e FK para clientes. Passa a identidade para revendedor_id e
 // libera cliente_id. So mexe em pedido de revenda sem revendedor_id e cujo
@@ -267,10 +273,10 @@ router.post("/", async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id, conta)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       ['Entrada', `Pedido #${pedidoId} - ${String(nomePagador).trim()}`, valor_total,
-       data_pedido || new Date(), 'Pendente', pedidoId]
+       data_pedido || new Date(), 'Pendente', pedidoId, contaDoPagamento(forma_pagamento)]
     );
 
     await client.query("COMMIT");
@@ -417,9 +423,10 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
       "SELECT id FROM lancamentos_financeiros WHERE pedido_id = $1", [id]
     );
     if (lanc.rows.length > 0) {
+      // A forma de pagamento pode ter mudado na edicao; a conta acompanha.
       await client.query(
-        "UPDATE lancamentos_financeiros SET valor = $1, data_vencimento = $2 WHERE pedido_id = $3",
-        [valor_total, data_pedido, id]
+        "UPDATE lancamentos_financeiros SET valor = $1, data_vencimento = $2, conta = $3 WHERE pedido_id = $4",
+        [valor_total, data_pedido, contaDoPagamento(forma_pagamento), id]
       );
     } else {
       const c = clienteFinal
@@ -430,9 +437,10 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
         : { rows: [] };
       const nomePagador = (r.rows[0]?.nome || c.rows[0]?.nome || "Cliente").trim();
       await client.query(
-        `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        ['Entrada', `Pedido #${id} - ${nomePagador}`, valor_total, data_pedido, 'Pendente', id]
+        `INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, pedido_id, conta)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        ['Entrada', `Pedido #${id} - ${nomePagador}`, valor_total, data_pedido, 'Pendente', id,
+         contaDoPagamento(forma_pagamento)]
       );
     }
 

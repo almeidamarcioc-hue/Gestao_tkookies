@@ -19,6 +19,7 @@ export default function Financial() {
   const [showOnlyTithe, setShowOnlyTithe] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
+  const [filtroConta, setFiltroConta] = useState('');
   const [installmentDialogOpen, setInstallmentDialogOpen] = useState(false);
   
   // Estado do Formulário
@@ -28,6 +29,7 @@ export default function Financial() {
     valor: '',
     data_vencimento: new Date().toISOString().split('T')[0],
     status: 'Pendente',
+    conta: 'Banco',
     parcelas: 1
   });
 
@@ -44,6 +46,7 @@ export default function Financial() {
       }
       if (filtroTipo) params.tipo = filtroTipo;
       if (filtroStatus) params.status = filtroStatus;
+      if (filtroConta) params.conta = filtroConta;
 
       const [dashRes, listRes] = await Promise.all([
         api.get('/financeiro/dashboard', { params }),
@@ -71,6 +74,7 @@ export default function Financial() {
         valor: item.valor,
         data_vencimento: item.data_vencimento.split('T')[0],
         status: item.status,
+        conta: item.conta || 'Banco',
         parcelas: 1 // Na edição, não permitimos re-parcelar o item individual
       });
     } else {
@@ -190,6 +194,18 @@ export default function Financial() {
             <MenuItem value="">Todos</MenuItem>
             <MenuItem value="Pendente">Pendente</MenuItem>
             <MenuItem value="Pago">Pago</MenuItem>
+          </TextField>
+          <TextField
+            select
+            label="Conta"
+            value={filtroConta}
+            onChange={(e) => setFiltroConta(e.target.value)}
+            size="small"
+            sx={{ minWidth: 140 }}
+          >
+            <MenuItem value="">Todas</MenuItem>
+            <MenuItem value="Banco">Banco</MenuItem>
+            <MenuItem value="Dinheiro">Dinheiro</MenuItem>
           </TextField>
           <FormControlLabel
             control={
@@ -332,6 +348,7 @@ export default function Financial() {
               <TableCell>Vencimento</TableCell>
               <TableCell>Descrição</TableCell>
               <TableCell>Tipo</TableCell>
+              <TableCell align="center">Conta</TableCell>
               <TableCell align="right">Valor</TableCell>
               <TableCell align="center">Status</TableCell>
               <TableCell align="center">Ações</TableCell>
@@ -348,6 +365,14 @@ export default function Financial() {
                     size="small" 
                     color={lanc.tipo === 'Entrada' ? 'success' : 'error'} 
                     variant="outlined" 
+                  />
+                </TableCell>
+                <TableCell align="center">
+                  <Chip
+                    label={lanc.conta || 'Banco'}
+                    size="small"
+                    variant="outlined"
+                    color={(lanc.conta || 'Banco') === 'Dinheiro' ? 'success' : 'primary'}
                   />
                 </TableCell>
                 <TableCell align="right" sx={{ fontWeight: 'bold', color: lanc.tipo === 'Entrada' ? 'success.main' : 'error.main' }}>
@@ -425,6 +450,18 @@ export default function Financial() {
               InputLabelProps={{ shrink: true }}
             />
             
+            <TextField
+              select
+              label="Conta"
+              value={formData.conta || 'Banco'}
+              onChange={e => setFormData({...formData, conta: e.target.value})}
+              fullWidth
+              helperText="Pix e transferências em Banco; espécie em Dinheiro"
+            >
+              <MenuItem value="Banco">Banco</MenuItem>
+              <MenuItem value="Dinheiro">Dinheiro</MenuItem>
+            </TextField>
+
             <TextField 
               select 
               label="Status" 

@@ -3,6 +3,21 @@ import { pool } from "../db/index.js";
 
 const router = Router();
 
+const CONTAS = ['Banco', 'Dinheiro'];
+
+// Pix cai na conta Banco; especie, na conta Dinheiro. Qualquer outra forma de
+// pagamento (ou ausencia dela) cai em Banco, que e o padrao do sistema.
+const CONTA_POR_PAGAMENTO = `
+  CASE WHEN LOWER(COALESCE(p.forma_pagamento, '')) LIKE '%dinheiro%' THEN 'Dinheiro'
+       ELSE 'Banco' END`;
+
+function normalizarConta(valor, padrao = 'Banco') {
+  const texto = String(valor || '').trim().toLowerCase();
+  if (texto.startsWith('dinheiro')) return 'Dinheiro';
+  if (texto.startsWith('banco')) return 'Banco';
+  return padrao;
+}
+
 // Seleciona os pedidos que ainda não possuem lançamento financeiro.
 // Finalizado entra como Pago; os demais como Pendente. Cancelados ficam de fora.
 // Nome do pagador: em pedido de revendedor o revendedor vem primeiro; nos demais,
@@ -27,7 +42,8 @@ const SELECT_PEDIDOS_SEM_LANCAMENTO = `
          COALESCE(p.valor_total, 0) AS valor,
          p.data_pedido::date AS data_vencimento,
          CASE WHEN p.status = 'Finalizado' THEN 'Pago' ELSE 'Pendente' END AS status,
-         p.id AS pedido_id
+         p.id AS pedido_id,
+         (${CONTA_POR_PAGAMENTO}) AS conta
   FROM pedidos p
   ${JOIN_PAGADOR}
   WHERE p.status <> 'Cancelado'
@@ -59,7 +75,7 @@ router.post("/backfill-pedidos", async (req, res) => {
     await client.query("BEGIN");
     const ins = await client.query(`
       INSERT INTO lancamentos_financeiros
-        (tipo, descricao, valor, data_vencimento, status, pedido_id)
+        (tipo, descricao, valor, data_vencimento, status, pedido_id, conta)
       ${SELECT_PEDIDOS_SEM_LANCAMENTO}
       RETURNING id
     `);
@@ -169,10 +185,210 @@ router.post("/corrigir-descricoes", async (req, res) => {
   }
 });
 
+// SALDO INICIAL DAS CONTAS — ponto de partida do fluxo de caixa.
+router.get("/saldos-iniciais", async (req, res) => {
+  try {
+    const r = await pool.query("SELECT conta, saldo, data_inicio FROM saldos_iniciais ORDER BY conta");
+    const porConta = Object.fromEntries(r.rows.map(x => [x.conta, x]));
+    res.json(CONTAS.map(c => porConta[c] || { conta: c, saldo: 0, data_inicio: null }));
+  } catch (error) {
+    console.error("Erro ao ler saldos iniciais:", error);
+    res.status(500).json({ error: "Erro ao ler saldos iniciais", details: error.message });
+  }
+});
+
+router.put("/saldos-iniciais", async (req, res) => {
+  const itens = Array.isArray(req.body?.saldos) ? req.body.saldos : [];
+  if (itens.length === 0) return res.status(400).json({ error: "Informe os saldos" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const item of itens) {
+      const conta = normalizarConta(item?.conta, null);
+      if (!conta) continue;
+      const saldo = Number(item?.saldo);
+      const data = String(item?.data_inicio || "").slice(0, 10);
+      if (!Number.isFinite(saldo) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: `Saldo ou data invalidos para a conta ${conta}` });
+      }
+      await client.query(
+        `INSERT INTO saldos_iniciais (conta, saldo, data_inicio, atualizado_em)
+         VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+         ON CONFLICT (conta) DO UPDATE
+           SET saldo = EXCLUDED.saldo, data_inicio = EXCLUDED.data_inicio,
+               atualizado_em = CURRENT_TIMESTAMP`,
+        [conta, saldo, data]
+      );
+    }
+    await client.query("COMMIT");
+    const r = await client.query("SELECT conta, saldo, data_inicio FROM saldos_iniciais ORDER BY conta");
+    res.json(r.rows);
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao gravar saldos iniciais:", error);
+    res.status(500).json({ error: "Erro ao gravar saldos iniciais", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
+// BACKFILL DAS CONTAS — classifica lancamentos antigos que estao sem conta.
+// Entrada de pedido segue a forma de pagamento; o resto vai para Banco.
+router.post("/backfill-contas", async (req, res) => {
+  const dryRun = req.body?.dry_run !== false;
+  const client = await pool.connect();
+  try {
+    const previa = await client.query(`
+      SELECT CASE WHEN p.id IS NOT NULL THEN (${CONTA_POR_PAGAMENTO}) ELSE 'Banco' END AS conta,
+             COUNT(*)::int AS qtd,
+             COALESCE(SUM(l.valor), 0) AS valor
+        FROM lancamentos_financeiros l
+        LEFT JOIN pedidos p ON p.id = l.pedido_id
+       WHERE l.conta IS NULL
+       GROUP BY 1 ORDER BY 1
+    `);
+    const resumo = {
+      total: previa.rows.reduce((a, r) => a + r.qtd, 0),
+      por_conta: previa.rows,
+    };
+    if (dryRun) return res.json({ dry_run: true, resumo });
+
+    await client.query("BEGIN");
+    const upd = await client.query(`
+      UPDATE lancamentos_financeiros l
+         SET conta = CASE WHEN p.id IS NOT NULL THEN (${CONTA_POR_PAGAMENTO}) ELSE 'Banco' END
+        FROM (SELECT id, forma_pagamento FROM pedidos) p
+       WHERE l.conta IS NULL AND p.id = l.pedido_id
+    `);
+    const updResto = await client.query(
+      "UPDATE lancamentos_financeiros SET conta = 'Banco' WHERE conta IS NULL"
+    );
+    await client.query("COMMIT");
+    res.json({ dry_run: false, por_pedido: upd.rowCount, demais: updResto.rowCount, resumo });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro no backfill de contas:", error);
+    res.status(500).json({ error: "Erro ao classificar contas", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
+// FLUXO DE CAIXA — realizado (status Pago) por dia e por conta, com saldo
+// acumulado a partir do saldo inicial. Pendentes entram como previsto, a parte.
+router.get("/fluxo-caixa", async (req, res) => {
+  const { startDate, endDate } = req.query;
+  if (!startDate || !endDate) {
+    return res.status(400).json({ error: "Informe startDate e endDate" });
+  }
+  try {
+    const iniciais = await pool.query("SELECT conta, saldo, data_inicio FROM saldos_iniciais");
+    const porConta = Object.fromEntries(iniciais.rows.map(x => [x.conta, x]));
+
+    // Saldo de abertura: saldo inicial + tudo que foi pago entre a data de
+    // inicio da conta e o dia anterior ao periodo consultado.
+    const anterior = await pool.query(`
+      SELECT COALESCE(conta, 'Banco') AS conta,
+             COALESCE(SUM(CASE WHEN tipo = 'Entrada' THEN valor ELSE -valor END), 0) AS movimento
+        FROM lancamentos_financeiros
+       WHERE status = 'Pago' AND data_vencimento < $1::date
+       GROUP BY 1
+    `, [startDate]);
+    const movAnterior = Object.fromEntries(anterior.rows.map(x => [x.conta, Number(x.movimento)]));
+
+    const dias = await pool.query(`
+      SELECT data_vencimento::date AS dia,
+             COALESCE(conta, 'Banco') AS conta,
+             COALESCE(SUM(CASE WHEN tipo = 'Entrada' THEN valor ELSE 0 END), 0) AS entradas,
+             COALESCE(SUM(CASE WHEN tipo = 'Saída' THEN valor ELSE 0 END), 0) AS saidas
+        FROM lancamentos_financeiros
+       WHERE status = 'Pago' AND data_vencimento BETWEEN $1::date AND $2::date
+       GROUP BY 1, 2 ORDER BY 1, 2
+    `, [startDate, endDate]);
+
+    const previsto = await pool.query(`
+      SELECT COALESCE(conta, 'Banco') AS conta,
+             COALESCE(SUM(CASE WHEN tipo = 'Entrada' THEN valor ELSE 0 END), 0) AS a_receber,
+             COALESCE(SUM(CASE WHEN tipo = 'Saída' THEN valor ELSE 0 END), 0) AS a_pagar
+        FROM lancamentos_financeiros
+       WHERE status <> 'Pago' AND data_vencimento BETWEEN $1::date AND $2::date
+       GROUP BY 1
+    `, [startDate, endDate]);
+    const prev = Object.fromEntries(previsto.rows.map(x => [x.conta, x]));
+
+    // Monta a serie diaria por conta, com saldo acumulado.
+    const saldoCorrente = {};
+    const contas = CONTAS.map(c => {
+      const ini = porConta[c];
+      const abertura = Number(ini?.saldo || 0) + (movAnterior[c] || 0);
+      saldoCorrente[c] = abertura;
+      return {
+        conta: c,
+        saldo_inicial: Number(ini?.saldo || 0),
+        data_inicio: ini?.data_inicio || null,
+        saldo_abertura: abertura,
+        a_receber: Number(prev[c]?.a_receber || 0),
+        a_pagar: Number(prev[c]?.a_pagar || 0),
+      };
+    });
+
+    const porDia = new Map();
+    for (const linha of dias.rows) {
+      const dia = linha.dia.toISOString().slice(0, 10);
+      if (!porDia.has(dia)) porDia.set(dia, { dia, contas: {}, entradas: 0, saidas: 0 });
+      const reg = porDia.get(dia);
+      reg.contas[linha.conta] = {
+        entradas: Number(linha.entradas),
+        saidas: Number(linha.saidas),
+      };
+      reg.entradas += Number(linha.entradas);
+      reg.saidas += Number(linha.saidas);
+    }
+
+    const movimentos = [...porDia.values()].map(reg => {
+      const saldos = {};
+      for (const c of CONTAS) {
+        const m = reg.contas[c] || { entradas: 0, saidas: 0 };
+        saldoCorrente[c] += m.entradas - m.saidas;
+        saldos[c] = { ...m, saldo: saldoCorrente[c] };
+      }
+      return {
+        dia: reg.dia,
+        entradas: reg.entradas,
+        saidas: reg.saidas,
+        resultado: reg.entradas - reg.saidas,
+        contas: saldos,
+        saldo_total: CONTAS.reduce((a, c) => a + saldoCorrente[c], 0),
+      };
+    });
+
+    const totalEntradas = movimentos.reduce((a, m) => a + m.entradas, 0);
+    const totalSaidas = movimentos.reduce((a, m) => a + m.saidas, 0);
+    res.json({
+      periodo: { startDate, endDate },
+      contas: contas.map(c => ({ ...c, saldo_final: saldoCorrente[c.conta] })),
+      movimentos,
+      resumo: {
+        entradas: totalEntradas,
+        saidas: totalSaidas,
+        resultado: totalEntradas - totalSaidas,
+        saldo_abertura: contas.reduce((a, c) => a + c.saldo_abertura, 0),
+        saldo_final: CONTAS.reduce((a, c) => a + saldoCorrente[c], 0),
+        a_receber: contas.reduce((a, c) => a + c.a_receber, 0),
+        a_pagar: contas.reduce((a, c) => a + c.a_pagar, 0),
+      },
+    });
+  } catch (error) {
+    console.error("Erro no fluxo de caixa:", error);
+    res.status(500).json({ error: "Erro ao gerar fluxo de caixa", details: error.message });
+  }
+});
+
 // LISTAR LANÇAMENTOS
 router.get("/", async (req, res) => {
   try {
-    const { startDate, endDate, tipo, status } = req.query;
+    const { startDate, endDate, tipo, status, conta } = req.query;
     let query = "SELECT * FROM lancamentos_financeiros";
     const params = [];
     const where = [];
@@ -190,6 +406,10 @@ router.get("/", async (req, res) => {
       params.push(status);
       where.push(`status = $${params.length}`);
     }
+    if (conta) {
+      params.push(conta);
+      where.push(`COALESCE(conta, 'Banco') = $${params.length}`);
+    }
 
     if (where.length > 0) query += " WHERE " + where.join(" AND ");
     query += " ORDER BY data_vencimento ASC";
@@ -204,6 +424,9 @@ router.get("/", async (req, res) => {
 // CRIAR LANÇAMENTO
 router.post("/", async (req, res) => {
   const { tipo, descricao, valor, data_vencimento, status, parcelas } = req.body;
+  // Lancamento manual nao tem forma de pagamento; o padrao e Banco e o usuario
+  // troca para Dinheiro quando a despesa saiu da especie.
+  const conta = normalizarConta(req.body?.conta, 'Banco');
 
   const numParcelas = Number(parcelas) || 1;
   const connection = await pool.connect();
@@ -230,8 +453,8 @@ router.post("/", async (req, res) => {
       const descFinal = numParcelas > 1 ? `${descricao} (${i + 1}/${numParcelas})` : descricao;
 
       await connection.query(
-        "INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, parcela_numero, total_parcelas, group_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        [tipo, descFinal, valorParcela, vencimentoStr, status || 'Pendente', i + 1, numParcelas, groupId]
+        "INSERT INTO lancamentos_financeiros (tipo, descricao, valor, data_vencimento, status, parcela_numero, total_parcelas, group_id, conta) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        [tipo, descFinal, valorParcela, vencimentoStr, status || 'Pendente', i + 1, numParcelas, groupId, conta]
       );
     }
 
@@ -250,10 +473,11 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
   const { id } = req.params;
   const { tipo, descricao, valor, data_vencimento, status } = req.body;
+  const conta = normalizarConta(req.body?.conta, 'Banco');
   try {
     await pool.query(
-      "UPDATE lancamentos_financeiros SET tipo = $1, descricao = $2, valor = $3, data_vencimento = $4, status = $5 WHERE id = $6",
-      [tipo, descricao, valor, data_vencimento, status, id]
+      "UPDATE lancamentos_financeiros SET tipo = $1, descricao = $2, valor = $3, data_vencimento = $4, status = $5, conta = $6 WHERE id = $7",
+      [tipo, descricao, valor, data_vencimento, status, conta, id]
     );
     res.json({ message: "Lançamento atualizado!" });
   } catch (error) {
