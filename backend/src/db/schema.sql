@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS clientes (
   senha VARCHAR(255),
   role VARCHAR(20) DEFAULT 'cliente',
   ativo BOOLEAN DEFAULT TRUE,
+  data_nascimento DATE,
   is_revendedor BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

@@ -44,6 +44,11 @@ export default function OrderForm({ clientUser, isAdmin }) {
   const [novoClienteNome, setNovoClienteNome] = useState("");
   const [novoClienteTel, setNovoClienteTel] = useState("");
 
+  // Fluxo "cadastro incompleto": pergunta se quer completar, e so entao abre a ficha
+  const [clienteIncompleto, setClienteIncompleto] = useState(null);
+  const [fichaCliente, setFichaCliente] = useState(null);
+  const [salvandoFicha, setSalvandoFicha] = useState(false);
+
   const isCancelled = status === "Cancelado";
 
   useEffect(() => {
@@ -249,17 +254,90 @@ export default function OrderForm({ clientUser, isAdmin }) {
     }
   }
 
+  // Cadastro completo = tem login, telefone e data de nascimento. O cadastro
+  // rapido cria so nome e telefone, entao cai aqui como incompleto.
+  function faltamDados(cli) {
+    if (!cli || cli.is_revendedor) return [];
+    const faltando = [];
+    if (!(cli.telefone || "").trim()) faltando.push("telefone");
+    if (!(cli.data_nascimento || "").slice(0, 10)) faltando.push("data de nascimento");
+    if (!(cli.login || "").trim()) faltando.push("login de acesso");
+    return faltando;
+  }
+
+  function avaliarCadastro(cli) {
+    const faltando = faltamDados(cli);
+    if (faltando.length > 0) setClienteIncompleto({ cliente: cli, faltando });
+  }
+
+  function abrirFicha() {
+    const cli = clienteIncompleto?.cliente;
+    setClienteIncompleto(null);
+    if (!cli) return;
+    setFichaCliente({
+      id: cli.id,
+      nome: cli.nome || "",
+      telefone: cli.telefone || "",
+      data_nascimento: (cli.data_nascimento || "").slice(0, 10),
+      endereco: cli.endereco || "",
+      numero: cli.numero || "",
+      complemento: cli.complemento || "",
+      bairro: cli.bairro || "",
+      cidade: cli.cidade || "",
+      login: cli.login || "",
+      is_revendedor: Boolean(cli.is_revendedor),
+    });
+  }
+
+  async function salvarFicha() {
+    if (!fichaCliente?.nome?.trim()) { alert("Informe o nome do cliente."); return; }
+    if (!fichaCliente?.data_nascimento) { alert("Informe a data de nascimento."); return; }
+    setSalvandoFicha(true);
+    try {
+      await api.put(`/clientes/${fichaCliente.id}`, {
+        nome: fichaCliente.nome,
+        telefone: fichaCliente.telefone,
+        data_nascimento: fichaCliente.data_nascimento,
+        endereco: fichaCliente.endereco,
+        numero: fichaCliente.numero,
+        complemento: fichaCliente.complemento,
+        bairro: fichaCliente.bairro,
+        cidade: fichaCliente.cidade,
+        login: (fichaCliente.login || "").trim(),
+        is_revendedor: fichaCliente.is_revendedor,
+      });
+      // Mantem o cliente selecionado no pedido com os dados novos
+      setCliente(prev => (prev && prev.id === fichaCliente.id ? { ...prev, ...fichaCliente } : prev));
+      setFichaCliente(null);
+      carregarDados();
+    } catch (err) {
+      alert("Erro ao salvar cadastro: " + (err.response?.data?.error || err.message));
+    } finally {
+      setSalvandoFicha(false);
+    }
+  }
+
   async function cadastrarClienteRapido() {
     if (!novoClienteNome) return;
     try {
-      await api.post("/clientes", { nome: novoClienteNome, telefone: novoClienteTel });
-      alert("Cliente cadastrado!");
+      const res = await api.post("/clientes", {
+        nome: novoClienteNome,
+        telefone: novoClienteTel,
+        cadastro_rapido: true,
+      });
+      const criado = res.data?.cliente;
       setNovoClienteNome("");
       setNovoClienteTel("");
       setOpenClientModal(false);
       carregarDados(); // Recarrega lista para selecionar o novo
+      if (criado) {
+        setCliente(criado);
+        avaliarCadastro(criado);
+      } else {
+        alert("Cliente cadastrado!");
+      }
     } catch (err) {
-      alert("Erro ao cadastrar cliente");
+      alert("Erro ao cadastrar cliente: " + (err.response?.data?.error || err.message));
     }
   }
 
@@ -378,6 +456,7 @@ export default function OrderForm({ clientUser, isAdmin }) {
                     });
                   } else {
                     setCliente(newValue);
+                    if (newValue) avaliarCadastro(newValue);
                   }
                 }}
                 renderInput={(params) => <TextField {...params} label={tipoCliente === 'revendedor' ? "Selecione o Revendedor" : "Selecione o Cliente"} />}
@@ -491,6 +570,80 @@ export default function OrderForm({ clientUser, isAdmin }) {
           <TextField margin="dense" label="Telefone" fullWidth value={novoClienteTel} onChange={e => setNovoClienteTel(e.target.value)} />
         </DialogContent>
         <DialogActions><Button onClick={() => setOpenClientModal(false)}>Cancelar</Button><Button onClick={cadastrarClienteRapido} variant="contained">Salvar</Button></DialogActions>
+      </Dialog>
+
+      {/* Pergunta se quer completar o cadastro antes de seguir com o pedido */}
+      <Dialog open={Boolean(clienteIncompleto)} onClose={() => setClienteIncompleto(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Cadastro incompleto</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" gutterBottom>
+            O cadastro de <strong>{clienteIncompleto?.cliente?.nome}</strong> está sem{' '}
+            {(clienteIncompleto?.faltando || []).join(', ')}.
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Deseja completar o cadastro agora? Se preferir, dá para seguir com o pedido e completar depois.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setClienteIncompleto(null)}>Não, seguir com o pedido</Button>
+          <Button onClick={abrirFicha} variant="contained">Sim, completar</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Ficha completa do cliente, aberta a partir do modal acima */}
+      <Dialog open={Boolean(fichaCliente)} onClose={() => setFichaCliente(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Cadastro do Cliente</DialogTitle>
+        <DialogContent>
+          <Grid container spacing={2} sx={{ mt: 0 }}>
+            <Grid item xs={12} md={5}>
+              <TextField label="Nome" fullWidth required value={fichaCliente?.nome || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, nome: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <TextField label="Telefone" fullWidth value={fichaCliente?.telefone || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, telefone: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={3}>
+              <TextField label="Nascimento" type="date" fullWidth required
+                value={fichaCliente?.data_nascimento || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, data_nascimento: e.target.value })}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ max: new Date().toISOString().split('T')[0] }} />
+            </Grid>
+            <Grid item xs={12} md={9}>
+              <TextField label="Endereço" fullWidth value={fichaCliente?.endereco || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, endereco: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={3}>
+              <TextField label="Número" fullWidth value={fichaCliente?.numero || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, numero: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <TextField label="Complemento" fullWidth value={fichaCliente?.complemento || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, complemento: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <TextField label="Bairro" fullWidth value={fichaCliente?.bairro || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, bairro: e.target.value })} />
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <TextField label="Cidade" fullWidth value={fichaCliente?.cidade || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, cidade: e.target.value })} />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField label="Login de acesso" fullWidth value={fichaCliente?.login || ""}
+                onChange={e => setFichaCliente({ ...fichaCliente, login: e.target.value })}
+                placeholder="ex: email@cliente.com"
+                helperText="Deixe em branco se o cliente não vai acessar a loja." />
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setFichaCliente(null)}>Cancelar</Button>
+          <Button onClick={salvarFicha} variant="contained" disabled={salvandoFicha}>
+            {salvandoFicha ? "Salvando..." : "Salvar cadastro"}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Container>
   );

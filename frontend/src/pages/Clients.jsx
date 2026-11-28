@@ -46,6 +46,10 @@ export default function Clients() {
   }
 
   async function handleSaveEdit() {
+    if (!(editItem.data_nascimento || "").slice(0, 10)) {
+      alert("Informe a data de nascimento do cliente.");
+      return;
+    }
     try {
       // Envia apenas os campos editáveis. Nunca reenviar "senha" (a listagem
       // trazia o hash e o backend interpretava como troca de senha -> 400).
@@ -59,6 +63,7 @@ export default function Clients() {
         cidade: editItem.cidade,
         is_revendedor: editItem.is_revendedor || false,
         login: (editItem.login || "").trim(),
+        data_nascimento: (editItem.data_nascimento || "").slice(0, 10),
       };
       await api.put(`/clientes/${editItem.id}`, payload);
 
@@ -193,11 +198,25 @@ export default function Clients() {
           {editItem && (
             <Box sx={{ mt: 1 }}>
               <Grid container spacing={2}>
-                <Grid item xs={12} md={8}>
-                  <TextField label="Nome" fullWidth value={editItem.nome} onChange={e => setEditItem({...editItem, nome: e.target.value})} />
+                <Grid item xs={12} md={5}>
+                  <TextField label="Nome" fullWidth required value={editItem.nome} onChange={e => setEditItem({...editItem, nome: e.target.value})} />
                 </Grid>
                 <Grid item xs={12} md={4}>
                   <TextField label="Telefone" fullWidth value={editItem.telefone} onChange={e => setEditItem({...editItem, telefone: e.target.value})} />
+                </Grid>
+                <Grid item xs={12} md={3}>
+                  <TextField
+                    label="Data de Nascimento"
+                    type="date"
+                    fullWidth
+                    required
+                    value={(editItem.data_nascimento || "").slice(0, 10)}
+                    onChange={e => setEditItem({ ...editItem, data_nascimento: e.target.value })}
+                    InputLabelProps={{ shrink: true }}
+                    inputProps={{ max: new Date().toISOString().split('T')[0] }}
+                    error={!(editItem.data_nascimento || "").slice(0, 10)}
+                    helperText={(editItem.data_nascimento || "").slice(0, 10) ? " " : "Obrigatoria"}
+                  />
                 </Grid>
                 <Grid item xs={12} md={10}>
                   <TextField label="Endereço" fullWidth value={editItem.endereco} onChange={e => setEditItem({...editItem, endereco: e.target.value})} />

@@ -6,6 +6,7 @@ import { Edit, Delete } from "@mui/icons-material";
 export default function ClientForm() {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
+  const [dataNascimento, setDataNascimento] = useState("");
   const [endereco, setEndereco] = useState("");
   const [numero, setNumero] = useState("");
   const [complemento, setComplemento] = useState("");
@@ -27,8 +28,12 @@ export default function ClientForm() {
       alert("O nome é obrigatório.");
       return;
     }
+    if (!dataNascimento) {
+      alert("A data de nascimento é obrigatória.");
+      return;
+    }
 
-    const payload = { nome, telefone, endereco, numero, complemento, bairro, cidade };
+    const payload = { nome, telefone, endereco, numero, complemento, bairro, cidade, data_nascimento: dataNascimento };
 
     try {
       if (editId) {
@@ -46,7 +51,7 @@ export default function ClientForm() {
   }
 
   function limparFormulario() {
-    setNome(""); setTelefone(""); setEndereco(""); setNumero(""); setComplemento(""); setBairro(""); setCidade("");
+    setNome(""); setTelefone(""); setEndereco(""); setNumero(""); setComplemento(""); setBairro(""); setCidade(""); setDataNascimento("");
     setEditId(null);
   }
 
@@ -54,6 +59,7 @@ export default function ClientForm() {
     setEditId(cli.id);
     setNome(cli.nome);
     setTelefone(cli.telefone || "");
+    setDataNascimento((cli.data_nascimento || "").slice(0, 10));
     setEndereco(cli.endereco || "");
     setNumero(cli.numero || "");
     setComplemento(cli.complemento || "");
@@ -76,11 +82,19 @@ export default function ClientForm() {
       <Typography variant="h4" mb={3} fontWeight="bold">{editId ? "Editar Cliente" : "Novo Cliente"}</Typography>
       <Paper sx={{ p: 3, mb: 4 }}>
         <Grid container spacing={2}>
-          <Grid item xs={12} md={8}>
-            <TextField label="Nome Completo" fullWidth value={nome} onChange={(e) => setNome(e.target.value)} />
+          <Grid item xs={12} md={5}>
+            <TextField label="Nome Completo" fullWidth required value={nome} onChange={(e) => setNome(e.target.value)} />
           </Grid>
           <Grid item xs={12} md={4}>
             <TextField label="Telefone" fullWidth value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <TextField
+              label="Data de Nascimento" type="date" fullWidth required
+              value={dataNascimento} onChange={(e) => setDataNascimento(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ max: new Date().toISOString().split('T')[0] }}
+            />
           </Grid>
           
           <Grid item xs={12} md={10}>

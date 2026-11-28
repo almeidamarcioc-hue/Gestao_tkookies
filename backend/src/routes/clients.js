@@ -5,6 +5,45 @@ import jwt from 'jsonwebtoken';
 
 const router = Router();
 
+// Monta o UPDATE de cliente com placeholders numerados na ordem em que os
+// campos entram, em vez de indices fixos (origem de bug ao incluir coluna nova).
+async function atualizarCliente({ id, nome, telefone, endereco, numero, complemento,
+  bairro, cidade, is_revendedor, data_nascimento, hashedSenha, alterarLogin, loginFinal }) {
+  const sets = [];
+  const valores = [];
+  const por = (coluna, valor) => {
+    valores.push(valor);
+    sets.push(coluna + " = $" + valores.length);
+  };
+
+  por("nome", nome);
+  por("telefone", telefone);
+  por("endereco", endereco);
+  por("numero", numero);
+  por("complemento", complemento);
+  por("bairro", bairro);
+  por("cidade", cidade);
+  por("is_revendedor", is_revendedor || false);
+  por("data_nascimento", data_nascimento);
+  if (hashedSenha) por("senha", hashedSenha);
+  if (alterarLogin) por("login", loginFinal);
+
+  valores.push(id);
+  const sql = "UPDATE clientes SET " + sets.join(", ") + " WHERE id = $" + valores.length;
+  return pool.query(sql, valores);
+}
+
+// Aceita apenas AAAA-MM-DD plausivel: nao pode ser futura nem anterior a 1900.
+function dataNascimentoValida(valor) {
+  const texto = String(valor || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return false;
+  const d = new Date(`${texto}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return false;
+  if (d.toISOString().slice(0, 10) !== texto) return false; // rejeita 2026-02-31
+  const hoje = new Date();
+  return d <= hoje && d >= new Date("1900-01-01T00:00:00Z");
+}
+
 // LISTAR
 router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
   const page = parseInt(req.query.page) || 1;
@@ -14,7 +53,7 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
 
   try {
     // Nunca expor o hash da senha na listagem
-    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, COALESCE(ativo, TRUE) AS ativo, created_at, (senha IS NOT NULL AND senha <> '') AS tem_senha";
+    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, COALESCE(ativo, TRUE) AS ativo, data_nascimento, created_at, (senha IS NOT NULL AND senha <> '') AS tem_senha";
     let query = `SELECT ${COLUNAS} FROM clientes`;
     let countQuery = "SELECT COUNT(*) as total FROM clientes";
     let params = [];
@@ -39,6 +78,51 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
   } catch (error) {
     console.error("Erro ao listar clientes:", error);
     res.status(500).json({ error: "Erro ao listar clientes", details: error.message });
+  }
+});
+
+// VERIFICA SE O TELEFONE JA TEM CADASTRO (publico, usado no auto-cadastro)
+// Devolve o minimo necessario para o modal: se existe, se ha login e o login
+// mascarado. Nunca devolve nome completo, endereco nem o login inteiro.
+router.get("/verificar-telefone", async (req, res) => {
+  const digitos = String(req.query.telefone || "").replace(/\D/g, "");
+  if (digitos.length < 8) {
+    return res.status(400).json({ error: "Telefone invalido" });
+  }
+  // Compara pelos ultimos 9 digitos: o cadastro antigo tem DDI/DDD inconsistente.
+  const chave = digitos.slice(-9);
+  try {
+    const r = await pool.query(
+      `SELECT id, nome, login, (senha IS NOT NULL AND senha <> '') AS tem_senha
+         FROM clientes
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 9) = $1
+          AND COALESCE(ativo, TRUE) = TRUE
+        ORDER BY (login IS NOT NULL) DESC, id ASC`,
+      [chave]
+    );
+    if (r.rows.length === 0) return res.json({ existe: false });
+
+    const c = r.rows[0];
+    const login = (c.login || "").trim();
+    let loginMascarado = null;
+    if (login) {
+      const [antes, dominio] = login.includes("@") ? login.split("@") : [login, null];
+      const visivel = antes.slice(0, Math.min(3, antes.length));
+      loginMascarado = dominio
+        ? `${visivel}${"*".repeat(Math.max(antes.length - visivel.length, 1))}@${dominio}`
+        : `${visivel}${"*".repeat(Math.max(antes.length - visivel.length, 1))}`;
+    }
+    res.json({
+      existe: true,
+      quantidade: r.rows.length,
+      tem_login: Boolean(login),
+      tem_senha: Boolean(c.tem_senha),
+      login_mascarado: loginMascarado,
+      primeiro_nome: String(c.nome || "").trim().split(/\s+/)[0] || null,
+    });
+  } catch (error) {
+    console.error("Erro ao verificar telefone:", error);
+    res.status(500).json({ error: "Erro ao verificar telefone", details: error.message });
   }
 });
 
@@ -194,12 +278,17 @@ router.get("/:id/mais-comprados", authenticateToken, async (req, res) => {
 
 // CRIAR
 router.post("/", async (req, res) => {
-  const { nome, telefone, endereco, numero, complemento, bairro, cidade, login, senha, is_revendedor } = req.body;
+  const { nome, telefone, endereco, numero, complemento, bairro, cidade, login, senha, is_revendedor, data_nascimento, cadastro_rapido } = req.body;
   console.log("Criando cliente:", nome, "Login:", login);
+  // O cadastro rapido do pedido manual cria so nome/telefone de proposito;
+  // o modal de "completar cadastro" cobra o resto depois.
+  if (!cadastro_rapido && !dataNascimentoValida(data_nascimento)) {
+    return res.status(400).json({ error: "Data de nascimento e obrigatoria." });
+  }
   try {
     const hashedSenha = senha && senha.trim() ? await hashPassword(senha) : null;
-    await pool.query(
-      "INSERT INTO clientes (nome, telefone, endereco, numero, complemento, bairro, cidade, login, senha, is_revendedor, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    const criado = await pool.query(
+      "INSERT INTO clientes (nome, telefone, endereco, numero, complemento, bairro, cidade, login, senha, is_revendedor, role, data_nascimento) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, data_nascimento",
       [
         nome, 
         telefone || null,
@@ -211,10 +300,13 @@ router.post("/", async (req, res) => {
         (login && login.trim()) ? login : null,
         hashedSenha,
         is_revendedor || false,
-        'cliente'
+        'cliente',
+        data_nascimento || null
       ]
     );
-    res.status(201).json({ message: "Cliente criado!" });
+    // Devolve o registro: a tela de pedido precisa do id para oferecer o
+    // preenchimento do cadastro completo logo apos o cadastro rapido.
+    res.status(201).json({ message: "Cliente criado!", cliente: criado.rows[0] });
   } catch (error) {
     console.error("Erro ao criar cliente:", error);
     if (error.code === '23505' || error.code === 'ER_DUP_ENTRY' || (error.message && error.message.includes('Duplicate entry'))) {
@@ -336,8 +428,11 @@ router.put("/:id", authenticateToken, async (req, res) => {
   if (req.user.role !== 'admin' && req.user.id !== parseInt(id)) {
     return res.status(403).json({ error: "Permissão negada" });
   }
-  const { nome, telefone, endereco, numero, complemento, bairro, cidade, senha, senha_atual, is_revendedor, login } = req.body;
+  const { nome, telefone, endereco, numero, complemento, bairro, cidade, senha, senha_atual, is_revendedor, login, data_nascimento } = req.body;
   const isAdmin = req.user.role === 'admin';
+  if (!dataNascimentoValida(data_nascimento)) {
+    return res.status(400).json({ error: "Data de nascimento e obrigatoria." });
+  }
   console.log("Atualizando cliente:", id);
   try {
     // Alteração de login é exclusiva do admin (o cliente não muda o próprio login).
@@ -374,17 +469,11 @@ router.put("/:id", authenticateToken, async (req, res) => {
       }
 
       const hashedSenha = await hashPassword(senha);
-      const campos = "nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, senha = $8, is_revendedor = $9"
-        + (alterarLogin ? ", login = $11" : "");
-      const valores = [nome, telefone, endereco, numero, complemento, bairro, cidade, hashedSenha, is_revendedor || false, id];
-      if (alterarLogin) valores.push(loginFinal);
-      await pool.query(`UPDATE clientes SET ${campos} WHERE id = $10`, valores);
+      await atualizarCliente({ id, nome, telefone, endereco, numero, complemento, bairro, cidade,
+        is_revendedor, data_nascimento, hashedSenha, alterarLogin, loginFinal });
     } else {
-      const campos = "nome = $1, telefone = $2, endereco = $3, numero = $4, complemento = $5, bairro = $6, cidade = $7, is_revendedor = $8"
-        + (alterarLogin ? ", login = $10" : "");
-      const valores = [nome, telefone, endereco, numero, complemento, bairro, cidade, is_revendedor || false, id];
-      if (alterarLogin) valores.push(loginFinal);
-      await pool.query(`UPDATE clientes SET ${campos} WHERE id = $9`, valores);
+      await atualizarCliente({ id, nome, telefone, endereco, numero, complemento, bairro, cidade,
+        is_revendedor, data_nascimento, hashedSenha: null, alterarLogin, loginFinal });
     }
     res.json({ message: "Cliente atualizado!" });
   } catch (error) {

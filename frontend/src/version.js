@@ -1,9 +1,23 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.11";
+export const APP_VERSION = "1.00.12";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.12",
+    data: "2026-11-28",
+    descricao: "Cadastro de clientes: telefone duplicado, cadastro completo e data de nascimento",
+    itens: [
+      "No auto-cadastro, informar um telefone que ja possui conta abre um aviso com o acesso mascarado e um atalho para recuperar a senha pelo WhatsApp da TKookies",
+      "Se o cadastro encontrado nao tiver login e senha, o aviso orienta a falar com a TKookies para liberar o acesso",
+      "No pedido manual, selecionar ou criar um cliente com cadastro incompleto pergunta se voce quer completar agora; escolhendo 'nao', o pedido segue normalmente",
+      "Data de nascimento passou a ser obrigatoria no cadastro de cliente (o cadastro rapido do pedido continua pedindo so nome e telefone)",
+      "Clientes ganharam situacao Ativo/Inativo, com indicador na listagem",
+      "Financeiro ganhou filtros por tipo e por status",
+      "Pedido de revenda passou a gravar a identidade em revendedor_id, com chave estrangeira no banco",
+    ],
+  },
   {
     version: "1.00.11",
     data: "2026-07-23",

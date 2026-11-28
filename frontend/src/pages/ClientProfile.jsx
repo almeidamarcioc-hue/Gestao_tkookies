@@ -71,9 +71,17 @@ export default function ClientProfile({ user, onUserUpdate, addToCart, onLogout 
       alert("Por favor, informe sua senha atual para alterar a senha.");
       return;
     }
+    if (!(formData.data_nascimento || "").slice(0, 10)) {
+      alert("Informe sua data de nascimento.");
+      return;
+    }
 
     try {
-      await api.put(`/clientes/${user.id}`, { ...formData, senha_atual: senhaAtual });
+      await api.put(`/clientes/${user.id}`, {
+        ...formData,
+        data_nascimento: (formData.data_nascimento || "").slice(0, 10),
+        senha_atual: senhaAtual,
+      });
       alert("Dados atualizados com sucesso!");
       setIsEditing(false);
       setSenhaAtual("");
@@ -173,6 +181,14 @@ export default function ClientProfile({ user, onUserUpdate, addToCart, onLogout 
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField label="Telefone" name="telefone" fullWidth value={formData.telefone || ""} onChange={handleChange} />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Data de Nascimento" name="data_nascimento" type="date" fullWidth required
+                value={(formData.data_nascimento || "").slice(0, 10)} onChange={handleChange}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ max: new Date().toISOString().split('T')[0] }}
+              />
             </Grid>
             <Grid item xs={12} md={8}>
               <TextField label="Endereço" name="endereco" fullWidth value={formData.endereco || ""} onChange={handleChange} />
