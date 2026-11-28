@@ -5,6 +5,68 @@ import { requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
+// MIGRACAO: pedidos de revenda antigos guardavam o id do revendedor em
+// cliente_id, que e FK para clientes. Passa a identidade para revendedor_id e
+// libera cliente_id. So mexe em pedido de revenda sem revendedor_id e cujo
+// cliente_id exista de fato na tabela revendedores.
+router.post("/migrar-revendedor-id", requireRole('admin'), async (req, res) => {
+  const dryRun = req.body?.dry_run !== false;
+  const client = await pool.connect();
+  try {
+    const CANDIDATOS = `
+      FROM pedidos p
+      WHERE p.tipo_cliente = 'revendedor'
+        AND p.revendedor_id IS NULL
+        AND p.cliente_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM revendedores r WHERE r.id = p.cliente_id)
+    `;
+    const previa = await client.query(`
+      SELECT p.id, p.cliente_id AS vira_revendedor_id, p.data_pedido::date AS data,
+             p.valor_total, p.status,
+             (SELECT COALESCE(razao_social, nome_contato) FROM revendedores r WHERE r.id = p.cliente_id) AS revendedor
+      ${CANDIDATOS}
+      ORDER BY p.id
+    `);
+    // Pedidos de revenda que nao podem migrar por nao existir revendedor com o id
+    const orfaos = await client.query(`
+      SELECT p.id, p.cliente_id
+        FROM pedidos p
+       WHERE p.tipo_cliente = 'revendedor'
+         AND p.revendedor_id IS NULL
+         AND (p.cliente_id IS NULL
+              OR NOT EXISTS (SELECT 1 FROM revendedores r WHERE r.id = p.cliente_id))
+       ORDER BY p.id
+    `);
+    const resumo = {
+      migraveis: previa.rowCount,
+      sem_revendedor_correspondente: orfaos.rowCount,
+      revendedores: [...new Set(previa.rows.map(r => r.revendedor))],
+    };
+    if (dryRun) {
+      return res.json({ dry_run: true, resumo, amostra: previa.rows.slice(0, 10), orfaos: orfaos.rows });
+    }
+
+    await client.query("BEGIN");
+    const upd = await client.query(`
+      UPDATE pedidos p
+         SET revendedor_id = p.cliente_id,
+             cliente_id = NULL
+       WHERE p.tipo_cliente = 'revendedor'
+         AND p.revendedor_id IS NULL
+         AND p.cliente_id IS NOT NULL
+         AND EXISTS (SELECT 1 FROM revendedores r WHERE r.id = p.cliente_id)
+    `);
+    await client.query("COMMIT");
+    res.json({ dry_run: false, migrados: upd.rowCount, resumo });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao migrar revendedor_id:", error);
+    res.status(500).json({ error: "Erro ao migrar pedidos de revenda", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
 // CONTAGEM PÚBLICA DE PEDIDOS REALIZADOS
 router.get("/count", async (req, res) => {
   try {
@@ -114,6 +176,13 @@ router.get("/:id", async (req, res) => {
 router.post("/", async (req, res) => {
   const { cliente_id, data_pedido, forma_pagamento, observacao, frete, desconto, status, tipo_cliente, itens, origem, cupom_codigo, desconto_fidelidade, desconto_cupom, data_entrega_prevista, revendedor_id } = req.body;
 
+  // Pedido de revenda guarda a identidade em revendedor_id; cliente_id (FK para
+  // clientes) fica nulo. Clientes antigos mandavam o id do revendedor em
+  // cliente_id — aqui isso e normalizado para nao gravar id trocado.
+  const ehRevenda = (tipo_cliente || 'consumidor') === 'revendedor';
+  const revendedorFinal = ehRevenda ? (revendedor_id || cliente_id || null) : (revendedor_id || null);
+  const clienteFinal = ehRevenda ? null : (cliente_id || null);
+
   // Detalhamento do desconto. Se o cliente novo enviar o breakdown, usa-o; senão
   // infere pelo cupom_codigo (compatibilidade com pedidos/clientes antigos).
   const hasBreakdown = desconto_fidelidade != null || desconto_cupom != null;
@@ -136,7 +205,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO pedidos
        (cliente_id, data_pedido, forma_pagamento, observacao, frete, desconto, valor_total, status, tipo_cliente, cupom_codigo, desconto_fidelidade, desconto_cupom, data_entrega_prevista, revendedor_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
-      [cliente_id || null, data_pedido, forma_pagamento, observacao, frete || 0, desconto || 0, valor_total, status || 'Novo', tipo_cliente || 'consumidor', cupom_codigo || null, dFidelidade, dCupom, data_entrega_prevista || null, revendedor_id || null]
+      [clienteFinal, data_pedido, forma_pagamento, observacao, frete || 0, desconto || 0, valor_total, status || 'Novo', tipo_cliente || 'consumidor', cupom_codigo || null, dFidelidade, dCupom, data_entrega_prevista || null, revendedorFinal]
     );
     const pedidoId = resPedido.rows[0].id;
 
@@ -186,14 +255,14 @@ router.post("/", async (req, res) => {
     // do commit a04184b, deixando o financeiro sem as receitas dos pedidos.
     // Fica dentro da transação para não existir pedido sem o lançamento.
     let nomePagador = "Cliente";
-    if (revendedor_id) {
+    if (revendedorFinal) {
       const r = await client.query(
         "SELECT COALESCE(razao_social, nome_contato) AS nome FROM revendedores WHERE id = $1",
-        [revendedor_id]
+        [revendedorFinal]
       );
       nomePagador = r.rows[0]?.nome || "Revendedor";
-    } else if (cliente_id) {
-      const c = await client.query("SELECT nome FROM clientes WHERE id = $1", [cliente_id]);
+    } else if (clienteFinal) {
+      const c = await client.query("SELECT nome FROM clientes WHERE id = $1", [clienteFinal]);
       nomePagador = c.rows[0]?.nome || "Cliente";
     }
 
@@ -256,6 +325,10 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
   const { id } = req.params;
   const { cliente_id, data_pedido, forma_pagamento, observacao, frete, desconto, status, tipo_cliente, itens, revendedor_id } = req.body;
 
+  const ehRevenda = (tipo_cliente || 'consumidor') === 'revendedor';
+  const revendedorFinal = ehRevenda ? (revendedor_id || cliente_id || null) : (revendedor_id || null);
+  const clienteFinal = ehRevenda ? null : (cliente_id || null);
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -297,7 +370,7 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
        cliente_id = $1, data_pedido = $2, forma_pagamento = $3, observacao = $4,
        frete = $5, desconto = $6, valor_total = $7, status = $8, tipo_cliente = $9, revendedor_id = $11
        WHERE id = $10`,
-      [cliente_id || null, data_pedido, forma_pagamento, observacao, frete || 0, desconto || 0, valor_total, status, tipo_cliente, id, revendedor_id || null]
+      [clienteFinal, data_pedido, forma_pagamento, observacao, frete || 0, desconto || 0, valor_total, status, tipo_cliente, id, revendedorFinal]
     );
 
     // 5. Inserir novos itens e baixar estoque
@@ -349,11 +422,11 @@ router.put("/:id", requireRole('admin'), async (req, res) => {
         [valor_total, data_pedido, id]
       );
     } else {
-      const c = cliente_id
-        ? await client.query("SELECT nome FROM clientes WHERE id = $1", [cliente_id])
+      const c = clienteFinal
+        ? await client.query("SELECT nome FROM clientes WHERE id = $1", [clienteFinal])
         : { rows: [] };
-      const r = revendedor_id
-        ? await client.query("SELECT COALESCE(razao_social, nome_contato) AS nome FROM revendedores WHERE id = $1", [revendedor_id])
+      const r = revendedorFinal
+        ? await client.query("SELECT COALESCE(razao_social, nome_contato) AS nome FROM revendedores WHERE id = $1", [revendedorFinal])
         : { rows: [] };
       const nomePagador = (r.rows[0]?.nome || c.rows[0]?.nome || "Cliente").trim();
       await client.query(

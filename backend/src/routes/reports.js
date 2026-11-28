@@ -175,7 +175,7 @@ router.get("/top-clientes", async (req, res) => {
           COUNT(p.id)::int AS total_pedidos,
           COALESCE(SUM(p.valor_total), 0) AS total_gasto
         FROM revendedores r
-        JOIN pedidos p ON p.cliente_id = r.id
+        JOIN pedidos p ON COALESCE(p.revendedor_id, CASE WHEN p.tipo_cliente = 'revendedor' THEN p.cliente_id END) = r.id
           AND p.tipo_cliente = 'revendedor'
           AND p.status != 'Cancelado'
           AND DATE(p.data_pedido) BETWEEN DATE($1) AND DATE($2)
@@ -215,10 +215,10 @@ router.get("/clientes-inativos", async (req, res) => {
           COUNT(p.id)::int AS total_pedidos,
           COALESCE(SUM(p.valor_total), 0) AS total_gasto,
           (SELECT MAX(pp.data_pedido) FROM pedidos pp
-           WHERE pp.cliente_id = r.id AND pp.status != 'Cancelado'
+           WHERE COALESCE(pp.revendedor_id, CASE WHEN pp.tipo_cliente = 'revendedor' THEN pp.cliente_id END) = r.id AND pp.status != 'Cancelado'
            AND pp.tipo_cliente = 'revendedor') as ultima_compra
         FROM revendedores r
-        LEFT JOIN pedidos p ON p.cliente_id = r.id
+        LEFT JOIN pedidos p ON COALESCE(p.revendedor_id, CASE WHEN p.tipo_cliente = 'revendedor' THEN p.cliente_id END) = r.id
           AND p.tipo_cliente = 'revendedor'
           AND p.status != 'Cancelado'
           AND DATE(p.data_pedido) BETWEEN DATE($1) AND DATE($2)
