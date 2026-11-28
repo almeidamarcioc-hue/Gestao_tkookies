@@ -634,7 +634,7 @@ export default function Dashboard() {
                   label="Disponível para Revenda (produção sob demanda)"
                 />
                 {editProduct.eh_destaque && (
-                  <TextField label="% Desconto" type="number" size="small" sx={{ width: 150 }} value={editProduct.desconto_destaque || 0} onChange={(e) => setEditProduct({...editProduct, desconto_destaque: e.target.value})} />
+                  <TextField label="% Desconto" type="number" inputProps={{ step: "any" }} size="small" sx={{ width: 150 }} value={editProduct.desconto_destaque || 0} onChange={(e) => setEditProduct({...editProduct, desconto_destaque: e.target.value})} />
                 )}
               </Box>
 
@@ -683,7 +683,7 @@ export default function Dashboard() {
                   <Paper variant="outlined" sx={{ p: 2, bgcolor: '#EFEBE9', height: '100%', borderColor: '#D7CCC8' }}>
                     <Typography variant="subtitle2" color="primary" fontWeight="bold" mb={2}>VENDA</Typography>
                     <Box display="flex" flexDirection="column" gap={2}>
-                      <TextField label="Margem (%)" type="number" fullWidth value={editMargem} onChange={(e) => setEditMargem(e.target.value)} />
+                      <TextField label="Margem (%)" type="number" inputProps={{ step: "any" }} fullWidth value={editMargem} onChange={(e) => setEditMargem(e.target.value)} />
                       <TextField 
                         label="Custo Unitário" 
                         value={`R$ ${(editEhAgregado ? (Number(editCustoManual) || 0) : calcularCusto(editProduct.ingredientes) / (Number(editRendimento) || 1)).toFixed(2)}`} 
@@ -691,13 +691,13 @@ export default function Dashboard() {
                       />
                       <TextField 
                         label="Preço de Venda" 
-                        type="number"
+                        type="number" inputProps={{ step: "any" }}
                         fullWidth 
                         value={editProduct.preco_venda} 
                         onChange={handleEditPrecoVendaChange}
                         sx={{ "& input": { color: 'primary.main', fontWeight: 'bold' } }} />
                       {editEhAgregado && (
-                        <TextField label="Estoque Atual" type="number" fullWidth value={editEstoqueManual} onChange={(e) => setEditEstoqueManual(e.target.value)} />
+                        <TextField label="Estoque Atual" type="number" inputProps={{ step: "any" }} fullWidth value={editEstoqueManual} onChange={(e) => setEditEstoqueManual(e.target.value)} />
                       )}
                     </Box>
                   </Paper>
@@ -708,11 +708,11 @@ export default function Dashboard() {
                   <Paper variant="outlined" sx={{ p: 2, bgcolor: '#FFF8E1', height: '100%', borderColor: '#FFE0B2' }}>
                     <Typography variant="subtitle2" color="secondary" fontWeight="bold" mb={2}>REVENDA</Typography>
                     <Box display="flex" flexDirection="column" gap={2}>
-                      <TextField label="Margem Revenda (%)" type="number" fullWidth value={editMargemRevenda} onChange={(e) => setEditMargemRevenda(e.target.value)} />
+                      <TextField label="Margem Revenda (%)" type="number" inputProps={{ step: "any" }} fullWidth value={editMargemRevenda} onChange={(e) => setEditMargemRevenda(e.target.value)} />
                       <TextField label="Custo Revenda (Unitário)" value={`R$ ${(calcularCustoRevenda(editProduct.ingredientes) / (Number(editRendimento) || 1)).toFixed(2)}`} fullWidth InputProps={{ readOnly: true }} variant="filled" sx={{ "& input": { color: 'gray' } }} />
                       <TextField 
                         label="Preço Revenda" 
-                        type="number"
+                        type="number" inputProps={{ step: "any" }}
                         fullWidth 
                         value={editProduct.preco_revenda || 0} 
                         onChange={handleEditPrecoRevendaChange}
@@ -741,7 +741,7 @@ export default function Dashboard() {
                     />
                     <TextField 
                     label="Qtd" 
-                    type="number" 
+                    type="number" inputProps={{ step: "any" }} 
                     size="small" 
                     sx={{ width: 100 }} 
                     value={newIngQtd} 
@@ -808,7 +808,7 @@ export default function Dashboard() {
                   onChange={(event, newValue) => setNewAgregado(newValue)}
                   renderInput={(params) => <TextField {...params} label="Produto Extra" />}
                 />
-                <TextField label="Preço (R$)" type="number" size="small" sx={{ width: 120 }} value={newAgregadoPreco} onChange={(e) => setNewAgregadoPreco(e.target.value)} />
+                <TextField label="Preço (R$)" type="number" inputProps={{ step: "any" }} size="small" sx={{ width: 120 }} value={newAgregadoPreco} onChange={(e) => setNewAgregadoPreco(e.target.value)} />
                 <Button variant="outlined" onClick={handleAddAgregadoEdit}><Add /></Button>
               </Box>
               <Table size="small">

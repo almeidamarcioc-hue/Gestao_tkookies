@@ -88,7 +88,7 @@ export default function Inventory() {
           <TextField 
             autoFocus
             label="Quantidade"
-            type="number"
+            type="number" inputProps={{ step: "any" }}
             fullWidth
             value={qtdLancamento}
             onChange={(e) => setQtdLancamento(e.target.value)}

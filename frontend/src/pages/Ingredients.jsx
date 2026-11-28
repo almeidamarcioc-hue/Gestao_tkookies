@@ -155,16 +155,16 @@ export default function Ingredients() {
                 onChange={e => setEditItem({...editItem, unidade: e.target.value})} 
               />
               <TextField 
-                label="Custo Embalagem" type="number" fullWidth value={editItem.custo} 
+                label="Custo Embalagem" type="number" inputProps={{ step: "any" }} fullWidth value={editItem.custo} 
                 onChange={e => setEditItem({...editItem, custo: e.target.value})} 
               />
               <TextField 
-                label="Qtd Embalagem (Custo)" type="number" fullWidth value={editItem.estoque} 
+                label="Qtd Embalagem (Custo)" type="number" inputProps={{ step: "any" }} fullWidth value={editItem.estoque} 
                 onChange={e => setEditItem({...editItem, estoque: e.target.value})} 
                 helperText="Quantidade total que vem na embalagem comprada"
               />
               <TextField 
-                label="Estoque Atual (Real)" type="number" fullWidth value={editItem.estoque_atual} 
+                label="Estoque Atual (Real)" type="number" inputProps={{ step: "any" }} fullWidth value={editItem.estoque_atual} 
                 onChange={e => setEditItem({...editItem, estoque_atual: e.target.value})} 
                 helperText="Quantidade física disponível para uso"
               />

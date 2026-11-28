@@ -597,7 +597,7 @@ export default function Products() {
             label="Disponível para Revenda (produção sob demanda)"
           />
           {ehDestaque && (
-            <TextField label="% Desconto" type="number" size="small" sx={{ width: 150 }} value={descontoDestaque} onChange={(e) => setDescontoDestaque(e.target.value)} />
+            <TextField label="% Desconto" type="number" inputProps={{ step: "any" }} size="small" sx={{ width: 150 }} value={descontoDestaque} onChange={(e) => setDescontoDestaque(e.target.value)} />
           )}
         </Box>
 
@@ -607,11 +607,11 @@ export default function Products() {
             <Paper variant="outlined" sx={{ p: 2, bgcolor: '#EFEBE9', height: '100%', borderColor: '#D7CCC8' }}>
               <Typography variant="subtitle1" color="primary" fontWeight="bold" mb={2}>Venda (Produção)</Typography>
               <Box display="flex" flexDirection="column" gap={2}>
-                <TextField label="Margem Venda (%)" type="number" fullWidth value={percentual} onChange={(e) => setPercentual(e.target.value)} />
+                <TextField label="Margem Venda (%)" type="number" inputProps={{ step: "any" }} fullWidth value={percentual} onChange={(e) => setPercentual(e.target.value)} />
                 {ehAgregado ? (
                     <TextField 
                         label="Custo Unitário (Compra)" 
-                        type="number" 
+                        type="number" inputProps={{ step: "any" }} 
                         fullWidth 
                         value={custoManual} 
                         onChange={(e) => setCustoManual(e.target.value)} 
@@ -621,13 +621,13 @@ export default function Products() {
                 )}
                 <TextField 
                   label="Preço Venda (Un)" 
-                  type="number"
+                  type="number" inputProps={{ step: "any" }}
                   fullWidth 
                   value={precoVenda} 
                   onChange={handlePrecoVendaChange}
                   sx={{ "& input": { color: '#1976d2', fontWeight: 'bold' } }} />
                 {ehAgregado && (
-                    <TextField label="Estoque Atual" type="number" fullWidth value={estoqueManual} onChange={(e) => setEstoqueManual(e.target.value)} />
+                    <TextField label="Estoque Atual" type="number" inputProps={{ step: "any" }} fullWidth value={estoqueManual} onChange={(e) => setEstoqueManual(e.target.value)} />
                 )}
               </Box>
             </Paper>
@@ -638,11 +638,11 @@ export default function Products() {
             <Paper variant="outlined" sx={{ p: 2, bgcolor: '#FFF8E1', height: '100%', borderColor: '#FFE0B2' }}>
               <Typography variant="subtitle1" color="secondary" fontWeight="bold" mb={2}>Revenda</Typography>
               <Box display="flex" flexDirection="column" gap={2}>
-                <TextField label="Margem Revenda (%)" type="number" fullWidth value={margemRevenda} onChange={(e) => setMargemRevenda(e.target.value)} />
+                <TextField label="Margem Revenda (%)" type="number" inputProps={{ step: "any" }} fullWidth value={margemRevenda} onChange={(e) => setMargemRevenda(e.target.value)} />
                 <TextField label="Custo Revenda (Unitário)" fullWidth value={`R$ ${(custoRevenda / (Number(rendimento) || 1)).toFixed(2)}`} InputProps={{ readOnly: true }} sx={{ "& input": { color: 'gray' } }} />
                 <TextField 
                   label="Preço Revenda (Un)" 
-                  type="number"
+                  type="number" inputProps={{ step: "any" }}
                   fullWidth 
                   value={precoRevenda} 
                   onChange={handlePrecoRevendaChange}
@@ -666,7 +666,7 @@ export default function Products() {
                 }}
                 renderInput={(params) => <TextField {...params} label="Selecione o Ingrediente" />}
             />
-            <TextField label="Qtd" type="number" value={quantidadeIngrediente} onChange={(e) => setQuantidadeIngrediente(e.target.value)} />
+            <TextField label="Qtd" type="number" inputProps={{ step: "any" }} value={quantidadeIngrediente} onChange={(e) => setQuantidadeIngrediente(e.target.value)} />
             <FormControlLabel 
                 control={<Checkbox checked={apenasRevenda} onChange={(e) => setApenasRevenda(e.target.checked)} />} 
                 label="Apenas Revenda" 
@@ -747,7 +747,7 @@ export default function Products() {
             onChange={(event, newValue) => setAgregadoSelecionado(newValue)}
             renderInput={(params) => <TextField {...params} label="Buscar Produto Extra" />}
           />
-          <TextField label="Preço Venda (R$)" type="number" sx={{ width: 150 }} value={agregadoPreco} onChange={(e) => setAgregadoPreco(e.target.value)} />
+          <TextField label="Preço Venda (R$)" type="number" inputProps={{ step: "any" }} sx={{ width: 150 }} value={agregadoPreco} onChange={(e) => setAgregadoPreco(e.target.value)} />
           <Button variant="outlined" onClick={adicionarAgregado}>Adicionar</Button>
         </Box>
 

@@ -371,7 +371,7 @@ export default function ComboForm() {
               }
             }}
           />
-          <TextField label="Preço (R$)" type="number" sx={{ width: 130 }} value={precoVendaIngrediente} onChange={e => setPrecoVendaIngrediente(e.target.value)} />
+          <TextField label="Preço (R$)" type="number" inputProps={{ step: "any" }} sx={{ width: 130 }} value={precoVendaIngrediente} onChange={e => setPrecoVendaIngrediente(e.target.value)} />
           <Button variant="contained" color="secondary" onClick={adicionarIngrediente}><Add /></Button>
         </Box>
 
@@ -383,7 +383,7 @@ export default function ComboForm() {
                 <TableCell>{ing.nome}</TableCell>
                 <TableCell>
                   <TextField 
-                    type="number" 
+                    type="number" inputProps={{ step: "any" }} 
                     size="small" 
                     value={ing.quantidade} 
                     onChange={(e) => atualizarQuantidadeIngrediente(idx, e.target.value)}
@@ -441,8 +441,8 @@ export default function ComboForm() {
                     <Typography variant="body2" gutterBottom>Custo Produção: <strong>R$ {custoRealTotal.toFixed(2)}</strong></Typography>
                     
                     <Box display="flex" alignItems="center" gap={2} mt={2} mb={1}>
-                        <TextField label="Margem %" type="number" size="small" value={margemDesejada || margemAtual.toFixed(2)} onChange={e => handleMargemChange(e.target.value)} sx={{ width: 120 }} />
-                        <TextField label="Preço Venda" type="number" size="small" value={precoVenda} onChange={e => handlePrecoChange(e.target.value)} sx={{ width: 140 }} />
+                        <TextField label="Margem %" type="number" inputProps={{ step: "any" }} size="small" value={margemDesejada || margemAtual.toFixed(2)} onChange={e => handleMargemChange(e.target.value)} sx={{ width: 120 }} />
+                        <TextField label="Preço Venda" type="number" inputProps={{ step: "any" }} size="small" value={precoVenda} onChange={e => handlePrecoChange(e.target.value)} sx={{ width: 140 }} />
                     </Box>
                     
                     <Typography color={Number(precoVenda) - custoRealTotal >= 0 ? "success.main" : "error"} variant="body2" fontWeight="bold">

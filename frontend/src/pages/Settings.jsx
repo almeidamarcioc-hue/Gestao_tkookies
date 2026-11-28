@@ -428,7 +428,7 @@ export default function Settings() {
             <TextField 
               label="Valor do Frete (Entrega)" 
               fullWidth 
-              type="number"
+              type="number" inputProps={{ step: "any" }}
               value={valorFrete} 
               onChange={e => setValorFrete(e.target.value)} 
               placeholder="0.00"
@@ -770,7 +770,7 @@ export default function Settings() {
             <TextField
               label="Pontos por R$ gasto"
               fullWidth
-              type="number"
+              type="number" inputProps={{ step: "any" }}
               value={pontosPorReal}
               onChange={e => setPontosPorReal(e.target.value)}
               helperText="Ex: 1 = 1 ponto a cada R$1,00"
@@ -813,7 +813,7 @@ export default function Settings() {
         <Box display="flex" gap={2} alignItems="flex-end" mb={2} flexWrap="wrap">
           <TextField
             label="Desconto (%)"
-            type="number"
+            type="number" inputProps={{ step: "any" }}
             size="small"
             value={promoDesconto}
             onChange={e => setPromoDesconto(e.target.value)}
@@ -998,7 +998,7 @@ export default function Settings() {
                 label={cupomForm.tipo === "percentual" ? "Desconto (%)" : "Valor do desconto (R$)"}
                 size="small"
                 fullWidth
-                type="number"
+                type="number" inputProps={{ step: "any" }}
                 value={cupomForm.valor}
                 onChange={e => setCupomForm(f => ({ ...f, valor: e.target.value }))}
                 helperText={cupomForm.tipo === "percentual" ? "Ex: 20 = 20% de desconto" : "Ex: 15 = R$ 15,00 de desconto"}
@@ -1009,7 +1009,7 @@ export default function Settings() {
                 label="Pedido mínimo (R$)"
                 size="small"
                 fullWidth
-                type="number"
+                type="number" inputProps={{ step: "any" }}
                 value={cupomForm.valor_minimo}
                 onChange={e => setCupomForm(f => ({ ...f, valor_minimo: e.target.value }))}
                 placeholder="0"

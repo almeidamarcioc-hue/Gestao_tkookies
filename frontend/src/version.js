@@ -1,9 +1,19 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.14";
+export const APP_VERSION = "1.00.15";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.15",
+    data: "2026-11-28",
+    descricao: "Correcao: campos de valor recusavam centavos",
+    itens: [
+      "Correcao: ao editar um produto, o Preco de Venda com centavos (ex.: 14,50) era recusado com a mensagem 'Insira um valor valido' — os campos numericos usavam o passo padrao de 1 e so aceitavam numeros inteiros",
+      "A mesma correcao foi aplicada a todos os campos de valor, custo, margem, percentual e estoque do sistema (produtos, ingredientes, combos, financeiro, pedidos, configuracoes e estoque)",
+      "Campos que contam unidades (rendimento, parcelas, quantidade de itens e de combos) seguem aceitando apenas numeros inteiros",
+    ],
+  },
   {
     version: "1.00.14",
     data: "2026-11-28",

@@ -51,11 +51,11 @@ export default function IngredientForm() {
         <TextField label="Nome do Ingrediente" fullWidth value={nome} onChange={(e) => setNome(e.target.value)} sx={{ mb: 2 }} />
         <Box display="flex" gap={2} mb={2}>
           <TextField label="Unidade (ex: g, kg, un)" fullWidth value={unidade} onChange={(e) => setUnidade(e.target.value)} />
-          <TextField label="Custo da Embalagem" type="number" fullWidth value={custo} onChange={(e) => setCusto(e.target.value)} />
+          <TextField label="Custo da Embalagem" type="number" inputProps={{ step: "any" }} fullWidth value={custo} onChange={(e) => setCusto(e.target.value)} />
         </Box>
         <Box display="flex" gap={2} mb={3}>
-          <TextField label="Qtd na Embalagem (Para Custo)" type="number" fullWidth value={estoque} onChange={(e) => setEstoque(e.target.value)} helperText="Ex: 1000g (se pacote de 1kg)" />
-          <TextField label="Estoque Inicial (Real)" type="number" fullWidth value={estoqueAtual} onChange={(e) => setEstoqueAtual(e.target.value)} helperText="Quanto tem fisicamente agora" />
+          <TextField label="Qtd na Embalagem (Para Custo)" type="number" inputProps={{ step: "any" }} fullWidth value={estoque} onChange={(e) => setEstoque(e.target.value)} helperText="Ex: 1000g (se pacote de 1kg)" />
+          <TextField label="Estoque Inicial (Real)" type="number" inputProps={{ step: "any" }} fullWidth value={estoqueAtual} onChange={(e) => setEstoqueAtual(e.target.value)} helperText="Quanto tem fisicamente agora" />
         </Box>
         
         <FormControlLabel 

@@ -572,8 +572,8 @@ export default function OrderForm({ clientUser, isAdmin }) {
               </RadioGroup>
             </FormControl>
           </Grid>
-          <Grid item xs={6} md={2}><TextField label="Frete (R$)" type="number" fullWidth value={frete} onChange={e => setFrete(e.target.value)} disabled={isCancelled} /></Grid>
-          <Grid item xs={6} md={2}><TextField label="Desconto (R$)" type="number" fullWidth value={desconto} onChange={e => setDesconto(e.target.value)} disabled={isCancelled} /></Grid>
+          <Grid item xs={6} md={2}><TextField label="Frete (R$)" type="number" inputProps={{ step: "any" }} fullWidth value={frete} onChange={e => setFrete(e.target.value)} disabled={isCancelled} /></Grid>
+          <Grid item xs={6} md={2}><TextField label="Desconto (R$)" type="number" inputProps={{ step: "any" }} fullWidth value={desconto} onChange={e => setDesconto(e.target.value)} disabled={isCancelled} /></Grid>
           <Grid item xs={12} md={2}><Typography variant="h5" align="right" color="primary" fontWeight="bold">Total: R$ {totalPedido.toFixed(2)}</Typography></Grid>
           <Grid item xs={12}><TextField label="Observações" multiline rows={2} fullWidth value={observacao} onChange={e => setObservacao(e.target.value)} disabled={isCancelled} /></Grid>
           <Grid item xs={12}><Button variant="contained" fullWidth size="large" onClick={salvarPedido} disabled={isCancelled}>SALVAR PEDIDO</Button></Grid>

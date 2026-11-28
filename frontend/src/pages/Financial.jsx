@@ -399,7 +399,7 @@ export default function Financial() {
             <Box display="flex" gap={2}>
               <TextField 
                 label="Valor Total" 
-                type="number" 
+                type="number" inputProps={{ step: "any" }} 
                 value={formData.valor} 
                 onChange={e => setFormData({...formData, valor: e.target.value})}
                 fullWidth 
