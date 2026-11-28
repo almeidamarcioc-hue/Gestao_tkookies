@@ -5,7 +5,7 @@ import {
   TableHead, TableRow, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Container, Grid, TablePagination,
   InputAdornment, Divider, Alert, Chip, Tooltip
 } from "@mui/material";
-import { Edit, Delete, Visibility, VisibilityOff, LockReset, CheckCircle, WarningAmber } from "@mui/icons-material";
+import { Edit, Delete, Visibility, VisibilityOff, LockReset, CheckCircle, WarningAmber, ToggleOn, ToggleOff } from "@mui/icons-material";
 
 export default function Clients() {
   const [clientes, setClientes] = useState([]);
@@ -75,6 +75,17 @@ export default function Clients() {
     }
   }
 
+  async function handleToggleAtivo(cli) {
+    const inativando = cli.ativo !== false;
+    if (inativando && !window.confirm(`Inativar o cadastro de ${cli.nome}?`)) return;
+    try {
+      await api.patch(`/clientes/${cli.id}/ativo`, { ativo: !inativando });
+      carregarClientes();
+    } catch (err) {
+      alert("Erro ao alterar situação: " + (err.response?.data?.error || err.message));
+    }
+  }
+
   async function handleDelete(id) {
     if (!confirm("Deseja excluir este cliente?")) return;
     try {
@@ -111,13 +122,14 @@ export default function Clients() {
               <TableCell>Bairro</TableCell>
               <TableCell>Cidade</TableCell>
               <TableCell align="center">Acesso</TableCell>
+              <TableCell align="center">Situação</TableCell>
               <TableCell align="center">Ações</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {clientes
               .map(cli => (
-              <TableRow key={cli.id}>
+              <TableRow key={cli.id} sx={cli.ativo === false ? { opacity: 0.5 } : undefined}>
                 <TableCell>{cli.nome}</TableCell>
                 <TableCell>{cli.telefone}</TableCell>
                 <TableCell>{cli.endereco}, {cli.numero} {cli.complemento}</TableCell>
@@ -139,6 +151,23 @@ export default function Clients() {
                   )}
                 </TableCell>
                 <TableCell align="center">
+                  {cli.ativo === false ? (
+                    <Tooltip title="Cadastro inativo — não aparece como opção em novos pedidos">
+                      <Chip size="small" color="default" variant="outlined" label="Inativo" />
+                    </Tooltip>
+                  ) : (
+                    <Chip size="small" color="success" variant="outlined" label="Ativo" />
+                  )}
+                </TableCell>
+                <TableCell align="center">
+                  <Tooltip title={cli.ativo === false ? "Reativar cadastro" : "Inativar cadastro"}>
+                    <IconButton
+                      color={cli.ativo === false ? "success" : "default"}
+                      onClick={() => handleToggleAtivo(cli)}
+                    >
+                      {cli.ativo === false ? <ToggleOff /> : <ToggleOn />}
+                    </IconButton>
+                  </Tooltip>
                   <IconButton color="primary" onClick={() => handleEdit(cli)}><Edit /></IconButton>
                   <IconButton color="error" onClick={() => handleDelete(cli.id)}><Delete /></IconButton>
                 </TableCell>

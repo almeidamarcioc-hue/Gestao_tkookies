@@ -84,6 +84,7 @@ export async function initDatabase() {
         senha VARCHAR(255),
         role VARCHAR(20) DEFAULT 'cliente',
         is_revendedor BOOLEAN DEFAULT FALSE,
+        ativo BOOLEAN DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
@@ -255,6 +256,7 @@ export async function initDatabase() {
     logs.push(await addColumnSafe("pedidos", "desconto_fidelidade NUMERIC(10,2) DEFAULT 0"));
     logs.push(await addColumnSafe("pedidos", "desconto_cupom NUMERIC(10,2) DEFAULT 0"));
     // Garante colunas de acesso do revendedor em tabelas antigas (criadas sem login/senha)
+    logs.push(await addColumnSafe("clientes", "ativo BOOLEAN DEFAULT TRUE"));
     logs.push(await addColumnSafe("revendedores", "login VARCHAR(100)"));
     logs.push(await addColumnSafe("revendedores", "senha VARCHAR(255)"));
     // Revenda: produto disponível para produção sob demanda + previsão de entrega no pedido

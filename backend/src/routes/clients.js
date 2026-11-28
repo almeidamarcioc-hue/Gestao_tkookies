@@ -14,7 +14,7 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
 
   try {
     // Nunca expor o hash da senha na listagem
-    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, created_at, (senha IS NOT NULL AND senha <> '') AS tem_senha";
+    const COLUNAS = "id, nome, telefone, endereco, numero, complemento, bairro, cidade, login, role, is_revendedor, COALESCE(ativo, TRUE) AS ativo, created_at, (senha IS NOT NULL AND senha <> '') AS tem_senha";
     let query = `SELECT ${COLUNAS} FROM clientes`;
     let countQuery = "SELECT COUNT(*) as total FROM clientes";
     let params = [];
@@ -39,6 +39,128 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
   } catch (error) {
     console.error("Erro ao listar clientes:", error);
     res.status(500).json({ error: "Erro ao listar clientes", details: error.message });
+  }
+});
+
+// ATIVAR / INATIVAR CADASTRO
+router.patch("/:id/ativo", authenticateToken, requireRole('admin'), async (req, res) => {
+  const { id } = req.params;
+  const ativo = req.body?.ativo;
+  if (typeof ativo !== 'boolean') {
+    return res.status(400).json({ error: "Informe ativo como true ou false" });
+  }
+  try {
+    const r = await pool.query(
+      "UPDATE clientes SET ativo = $1 WHERE id = $2 RETURNING id, nome, ativo",
+      [ativo, id]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: "Cliente nao encontrado" });
+    res.json(r.rows[0]);
+  } catch (error) {
+    console.error("Erro ao alterar status do cliente:", error);
+    res.status(500).json({ error: "Erro ao alterar status do cliente", details: error.message });
+  }
+});
+
+// MESCLAR CADASTROS DUPLICADOS
+// Move pedidos das origens para o destino, reaponta a descricao dos lancamentos
+// financeiros e inativa as origens que ficarem sem pedido.
+// Nao toca em pontos de fidelidade.
+router.post("/mesclar", authenticateToken, requireRole('admin'), async (req, res) => {
+  const destino = parseInt(req.body?.destino);
+  const origens = [...new Set((req.body?.origens || []).map(Number))]
+    .filter(n => Number.isInteger(n) && n > 0 && n !== destino);
+  const dryRun = req.body?.dry_run !== false;
+
+  if (!Number.isInteger(destino) || destino <= 0) {
+    return res.status(400).json({ error: "Informe o cliente de destino" });
+  }
+  if (origens.length === 0) {
+    return res.status(400).json({ error: "Informe ao menos uma origem diferente do destino" });
+  }
+
+  const client = await pool.connect();
+  try {
+    const destRes = await client.query(
+      "SELECT id, nome, login, (senha IS NOT NULL AND senha <> '') AS tem_senha FROM clientes WHERE id = $1",
+      [destino]
+    );
+    if (destRes.rows.length === 0) {
+      return res.status(404).json({ error: "Cliente de destino nao encontrado", destino });
+    }
+    const dest = destRes.rows[0];
+    if (!dest.login || !String(dest.login).trim()) {
+      return res.status(422).json({
+        motivo: "destino_sem_login",
+        error: "O cliente de destino nao possui login; nada foi alterado",
+        destino: { id: dest.id, nome: dest.nome }
+      });
+    }
+
+    const origRes = await client.query(
+      `SELECT c.id, c.nome, c.login,
+              (SELECT COUNT(*)::int FROM pedidos p WHERE p.cliente_id = c.id) AS pedidos
+         FROM clientes c WHERE c.id = ANY($1::int[]) ORDER BY c.id`,
+      [origens]
+    );
+    const encontradas = origRes.rows.map(r => r.id);
+    const inexistentes = origens.filter(id => !encontradas.includes(id));
+
+    const pedRes = await client.query(
+      "SELECT id FROM pedidos WHERE cliente_id = ANY($1::int[]) ORDER BY id",
+      [encontradas]
+    );
+    const pedidoIds = pedRes.rows.map(r => r.id);
+
+    const lancRes = await client.query(
+      "SELECT COUNT(*)::int AS qtd FROM lancamentos_financeiros WHERE pedido_id = ANY($1::int[]) AND descricao LIKE 'Pedido #%'",
+      [pedidoIds]
+    );
+
+    const previa = {
+      destino: { id: dest.id, nome: dest.nome, login: dest.login, tem_senha: dest.tem_senha },
+      origens: origRes.rows,
+      inexistentes,
+      pedidos_mover: pedidoIds.length,
+      pedidos: pedidoIds,
+      lancamentos_reapontar: lancRes.rows[0].qtd
+    };
+
+    if (dryRun) return res.json({ dry_run: true, ...previa });
+
+    await client.query("BEGIN");
+    const updPed = await client.query(
+      "UPDATE pedidos SET cliente_id = $1 WHERE cliente_id = ANY($2::int[])",
+      [destino, encontradas]
+    );
+    const updLanc = await client.query(
+      `UPDATE lancamentos_financeiros
+          SET descricao = 'Pedido #' || pedido_id || ' - ' || $2
+        WHERE pedido_id = ANY($1::int[]) AND descricao LIKE 'Pedido #%'`,
+      [pedidoIds, String(dest.nome || '').trim()]
+    );
+    const updCli = await client.query(
+      `UPDATE clientes c
+          SET ativo = FALSE
+        WHERE c.id = ANY($1::int[])
+          AND NOT EXISTS (SELECT 1 FROM pedidos p WHERE p.cliente_id = c.id)`,
+      [encontradas]
+    );
+    await client.query("COMMIT");
+
+    res.json({
+      dry_run: false,
+      ...previa,
+      pedidos_movidos: updPed.rowCount,
+      lancamentos_atualizados: updLanc.rowCount,
+      origens_inativadas: updCli.rowCount
+    });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao mesclar clientes:", error);
+    res.status(500).json({ error: "Erro ao mesclar cadastros", details: error.message });
+  } finally {
+    client.release();
   }
 });
 
