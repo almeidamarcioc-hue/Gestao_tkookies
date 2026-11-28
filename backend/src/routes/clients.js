@@ -81,6 +81,65 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
   }
 });
 
+// SEQUENCIAR TELEFONE PLACEHOLDER
+// Varios cadastros entraram com o mesmo telefone de preenchimento (ex.: 55999999999).
+// Troca cada um por um sequencial unico que NAO pode ser um telefone real
+// (prefixo de zeros), liberando o telefone para ser obrigatorio e unico.
+router.post("/sequenciar-telefone", authenticateToken, requireRole('admin'), async (req, res) => {
+  const alvo = String(req.body?.telefone || "").replace(/\D/g, "");
+  const dryRun = req.body?.dry_run !== false;
+  if (alvo.length < 8) {
+    return res.status(400).json({ error: "Informe o telefone que deve ser sequenciado" });
+  }
+  const chave = alvo.slice(-9);
+
+  const client = await pool.connect();
+  try {
+    const NORMALIZA = "RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 9)";
+    const alvos = await client.query(
+      `SELECT id, nome, telefone, COALESCE(ativo, TRUE) AS ativo
+         FROM clientes WHERE ${NORMALIZA} = $1 ORDER BY id`,
+      [chave]
+    );
+    if (alvos.rows.length === 0) {
+      return res.status(404).json({ error: "Nenhum cadastro com esse telefone", telefone: alvo });
+    }
+
+    // Todos os telefones ja em uso, para o sequencial nunca colidir.
+    const usados = await client.query(
+      `SELECT DISTINCT ${NORMALIZA} AS chave FROM clientes WHERE telefone IS NOT NULL AND telefone <> ''`
+    );
+    const ocupados = new Set(usados.rows.map(r => r.chave));
+
+    const plano = [];
+    let n = 1;
+    for (const c of alvos.rows) {
+      let candidato;
+      do {
+        candidato = "000" + String(n).padStart(8, "0"); // 11 digitos, DDD inexistente
+        n += 1;
+      } while (ocupados.has(candidato.slice(-9)));
+      ocupados.add(candidato.slice(-9));
+      plano.push({ id: c.id, nome: c.nome, ativo: c.ativo, de: c.telefone, para: candidato });
+    }
+
+    if (dryRun) return res.json({ dry_run: true, total: plano.length, plano });
+
+    await client.query("BEGIN");
+    for (const item of plano) {
+      await client.query("UPDATE clientes SET telefone = $1 WHERE id = $2", [item.para, item.id]);
+    }
+    await client.query("COMMIT");
+    res.json({ dry_run: false, atualizados: plano.length, plano });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao sequenciar telefone:", error);
+    res.status(500).json({ error: "Erro ao sequenciar telefone", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
 // VERIFICA SE O TELEFONE JA TEM CADASTRO (publico, usado no auto-cadastro)
 // Devolve o minimo necessario para o modal: se existe, se ha login e o login
 // mascarado. Nunca devolve nome completo, endereco nem o login inteiro.
