@@ -59,6 +59,18 @@ export default function Settings() {
     { day: 6, label: "Sábado", open: true, open_time: "08:00", close_time: "18:00" },
   ]);
 
+  // Horario de ENTREGA: mesma estrutura do atendimento, parametrizado a parte.
+  // A loja pode atender o dia todo e entregar so em uma janela.
+  const [deliveryHours, setDeliveryHours] = useState([
+    { day: 0, label: "Domingo", open: false, open_time: "14:00", close_time: "17:00" },
+    { day: 1, label: "Segunda", open: true, open_time: "14:00", close_time: "17:00" },
+    { day: 2, label: "Terça", open: true, open_time: "14:00", close_time: "17:00" },
+    { day: 3, label: "Quarta", open: true, open_time: "14:00", close_time: "17:00" },
+    { day: 4, label: "Quinta", open: true, open_time: "14:00", close_time: "17:00" },
+    { day: 5, label: "Sexta", open: true, open_time: "14:00", close_time: "17:00" },
+    { day: 6, label: "Sábado", open: true, open_time: "14:00", close_time: "17:00" },
+  ]);
+
   // ─── Promoções em lote ──────────────────────────────────────────────────────
   const [promoDesconto, setPromoDesconto] = useState("");
   const [promoSelecionados, setPromoSelecionados] = useState([]);
@@ -246,6 +258,25 @@ export default function Settings() {
         setAboutCard2Desc(cfg.about_card2_desc || "Não abrimos mão da excelência. Utilizamos chocolates nobres e ingredientes frescos para entregar a melhor experiência a cada mordida.");
         setAboutCard3Title(cfg.about_card3_title || "Comunidade");
         setAboutCard3Desc(cfg.about_card3_desc || "Mais do que clientes, temos amigos. Adoramos fazer parte das suas celebrações e do seu dia a dia em Três de Maio e região.");
+        // Horario de entrega: mesma grade semanal, guardada em delivery_hours.
+        const DEFAULT_DELIVERY = DEFAULT_HOURS.map(d => ({
+          ...d, open_time: "14:00", close_time: "17:00",
+        }));
+        if (cfg.delivery_hours) {
+          try {
+            const loaded = typeof cfg.delivery_hours === 'string'
+              ? JSON.parse(cfg.delivery_hours)
+              : cfg.delivery_hours;
+            setDeliveryHours(DEFAULT_DELIVERY.map(def => {
+              const saved = loaded.find(x => Number(x.day) === def.day);
+              return saved ? { ...def, ...saved } : def;
+            }));
+          } catch (e) {
+            console.error("Erro ao parsear delivery_hours:", e);
+            setDeliveryHours(DEFAULT_DELIVERY);
+          }
+        }
+
         setAboutCtaTitle(cfg.about_cta_title || "Venha nos conhecer!");
         setAboutCtaDesc(cfg.about_cta_desc || "Estamos prontos para adoçar o seu dia. Faça seu pedido agora mesmo e sinta a diferença.");
       }
@@ -273,6 +304,18 @@ export default function Settings() {
     ));
   };
 
+  const handleDeliveryToggle = (idx) => {
+    setDeliveryHours(prev => prev.map((h, i) =>
+      i === idx ? { ...h, open: !h.open } : h
+    ));
+  };
+
+  const handleDeliveryTimeChange = (idx, field, val) => {
+    setDeliveryHours(prev => prev.map((h, i) =>
+      i === idx ? { ...h, [field]: val } : h
+    ));
+  };
+
   const handleSave = async () => {
     try {
       await api.post("/configuracoes", {
@@ -283,6 +326,7 @@ export default function Settings() {
         valor_frete: valorFrete,
         somente_retirada_hoje: String(somenteRetiradaHoje),
         opening_hours: JSON.stringify(openingHours),
+        delivery_hours: JSON.stringify(deliveryHours),
         // Mantém as chaves antigas para compatibilidade se necessário
         open_time: openingHours.find(h => h.open)?.open_time || "08:00",
         close_time: openingHours.find(h => h.open)?.close_time || "18:00",
@@ -418,6 +462,43 @@ export default function Settings() {
                     size="small" 
                     value={h.close_time} 
                     onChange={(e) => handleScheduleTimeChange(idx, 'close_time', e.target.value)} 
+                  />
+                </Box>
+              ))}
+            </Paper>
+          </Grid>
+
+          <Grid item xs={12}>
+            <Box sx={{ mt: 2, mb: 2 }}>
+              <Typography variant="h6">Grade de Horários de Entrega</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Janela em que as entregas são feitas. É independente do horário de atendimento:
+                a loja pode receber pedidos o dia todo e entregar só nesse intervalo.
+              </Typography>
+            </Box>
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+              {deliveryHours.map((h, idx) => (
+                <Box key={h.day} sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: idx === 6 ? 0 : 2, flexWrap: 'wrap' }}>
+                  <Typography sx={{ width: 80, fontWeight: 'bold' }}>{h.label}</Typography>
+                  <FormControlLabel
+                    control={<Switch checked={h.open} onChange={() => handleDeliveryToggle(idx)} color="success" />}
+                    label={h.open ? "Entrega" : "Sem entrega"}
+                    sx={{ width: 140 }}
+                  />
+                  <TextField
+                    disabled={!h.open}
+                    type="time"
+                    size="small"
+                    value={h.open_time}
+                    onChange={(e) => handleDeliveryTimeChange(idx, 'open_time', e.target.value)}
+                  />
+                  <Typography>até</Typography>
+                  <TextField
+                    disabled={!h.open}
+                    type="time"
+                    size="small"
+                    value={h.close_time}
+                    onChange={(e) => handleDeliveryTimeChange(idx, 'close_time', e.target.value)}
                   />
                 </Box>
               ))}
