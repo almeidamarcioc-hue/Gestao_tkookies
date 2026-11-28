@@ -71,10 +71,21 @@ router.get("/", authenticateToken, requireRole('admin'), async (req, res) => {
     let countQuery = "SELECT COUNT(*) as total FROM clientes";
     let params = [];
     
+    // Filtros montados em lista para poderem se combinar (busca + situacao).
+    const where = [];
     if (search) {
-        query += " WHERE LOWER(nome) LIKE LOWER($1) OR telefone LIKE $1";
-        countQuery += " WHERE LOWER(nome) LIKE LOWER($1) OR telefone LIKE $1";
-        params.push(`%${search}%`);
+      params.push(`%${search}%`);
+      where.push(`(LOWER(nome) LIKE LOWER($${params.length}) OR telefone LIKE $${params.length})`);
+    }
+    // ?ativo=true traz so os ativos (usado na tela de pedido); sem o parametro,
+    // a listagem continua mostrando tudo, como a tela de clientes espera.
+    if (req.query.ativo === 'true') where.push("COALESCE(ativo, TRUE) = TRUE");
+    if (req.query.ativo === 'false') where.push("COALESCE(ativo, TRUE) = FALSE");
+
+    if (where.length > 0) {
+      const clausula = " WHERE " + where.join(" AND ");
+      query += clausula;
+      countQuery += clausula;
     }
 
     query += " ORDER BY nome ASC LIMIT $" + (params.length + 1) + " OFFSET $" + (params.length + 2);

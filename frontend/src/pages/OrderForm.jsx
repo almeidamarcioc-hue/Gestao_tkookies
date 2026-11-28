@@ -83,9 +83,11 @@ export default function OrderForm({ clientUser, isAdmin }) {
     refetchOnWindowFocus: true,
   });
 
+  // Pedido manual so oferece cliente ativo: cadastro inativado por mesclagem
+  // nao deve voltar a receber pedido.
   const { data: clientesData } = useQuery({
-    queryKey: ['clientes'],
-    queryFn: () => api.get("/clientes?limit=1000").then(res => res.data.data || res.data),
+    queryKey: ['clientes', 'ativos'],
+    queryFn: () => api.get("/clientes?limit=1000&ativo=true").then(res => res.data.data || res.data),
     enabled: isAdmin,
     staleTime: 0,
     refetchOnMount: 'always',
@@ -121,6 +123,17 @@ export default function OrderForm({ clientUser, isAdmin }) {
       const ehRev = !!p.is_revendedor;
       setTipoCliente(ehRev ? 'revendedor' : 'consumidor');
       const clienteEncontrado = !ehRev && listaClientes.find(c => c.id === p.cliente_id);
+      if (!ehRev && !clienteEncontrado && p.cliente_id) {
+        // Cliente inativado depois do pedido: entra na lista so deste pedido,
+        // senao o Autocomplete ficaria com um valor fora das opcoes.
+        setListaClientes(prev => (
+          prev.some(c => c.id === p.cliente_id)
+            ? prev
+            : [...prev, { id: p.cliente_id, nome: p.cliente_nome, telefone: p.telefone,
+                          endereco: p.endereco, numero: p.numero, bairro: p.bairro,
+                          cidade: p.cidade, ativo: false }]
+        ));
+      }
       setCliente(clienteEncontrado || {
         id: ehRev ? p.revendedor_id : p.cliente_id,
         nome: p.cliente_nome,

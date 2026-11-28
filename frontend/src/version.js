@@ -1,9 +1,18 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.13";
+export const APP_VERSION = "1.00.14";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.14",
+    data: "2026-11-28",
+    descricao: "Pedido manual passa a oferecer apenas clientes ativos",
+    itens: [
+      "Ao incluir um pedido manualmente, a selecao de cliente mostra somente cadastros ativos — os inativados por mesclagem nao aparecem mais como opcao",
+      "Pedido antigo cujo cliente foi inativado depois continua abrindo com o cliente correto",
+    ],
+  },
   {
     version: "1.00.13",
     data: "2026-11-28",
