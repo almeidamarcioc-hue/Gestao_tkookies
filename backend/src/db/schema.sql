@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   data_pagamento TIMESTAMP,
   desconto DECIMAL(10, 2) DEFAULT 0,
   tipo_cliente VARCHAR(20) DEFAULT 'consumidor',
+  revendedor_id INT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -158,6 +159,12 @@ CREATE TABLE IF NOT EXISTS revendedores (
   senha VARCHAR(255),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- FK de pedidos.revendedor_id: declarada aqui porque "pedidos" e criada antes
+-- de "revendedores" neste arquivo.
+ALTER TABLE pedidos
+  ADD CONSTRAINT pedidos_revendedor_id_fkey
+  FOREIGN KEY (revendedor_id) REFERENCES revendedores(id);
+
 
 -- Lançamentos Financeiros
 CREATE TABLE IF NOT EXISTS lancamentos_financeiros (

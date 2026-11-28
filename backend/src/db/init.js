@@ -11,6 +11,19 @@ async function addColumnSafe(table, columnDef) {
   }
 }
 
+// Constraints nao aceitam IF NOT EXISTS no Postgres; checa no catalogo antes.
+// Nunca derruba o boot: se houver dado orfao, registra o erro e segue.
+async function addConstraintSafe(nome, sql) {
+  try {
+    const existe = await pool.query("SELECT 1 FROM pg_constraint WHERE conname = $1", [nome]);
+    if (existe.rowCount > 0) return `[constraint] ${nome}: ja existe`;
+    await pool.query(sql);
+    return `[constraint] OK: ${nome}`;
+  } catch (e) {
+    return `[constraint] Erro ${nome}: ${e.message}`;
+  }
+}
+
 export async function initDatabase() {
   const logs = [];
   try {
@@ -264,6 +277,12 @@ export async function initDatabase() {
     logs.push(await addColumnSafe("pedidos", "data_entrega_prevista TIMESTAMP"));
     // Pedido de revenda: cliente_id fica null (FK p/ clientes), identidade vai em revendedor_id
     logs.push(await addColumnSafe("pedidos", "revendedor_id INT"));
+    // Garante no banco o que o codigo ja assume: revendedor_id aponta para um
+    // revendedor de verdade. Sem isso, nada impede gravar um id invalido.
+    logs.push(await addConstraintSafe(
+      "pedidos_revendedor_id_fkey",
+      "ALTER TABLE pedidos ADD CONSTRAINT pedidos_revendedor_id_fkey FOREIGN KEY (revendedor_id) REFERENCES revendedores(id)"
+    ));
 
     // Índices de performance
     const indices = [
