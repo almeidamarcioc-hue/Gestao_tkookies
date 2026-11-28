@@ -1,9 +1,19 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.17";
+export const APP_VERSION = "1.00.18";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.18",
+    data: "2026-11-28",
+    descricao: "A loja passa a usar o horario de entrega configurado",
+    itens: [
+      "A barra de status da loja mostra a janela de entrega do dia vinda das Configuracoes, no lugar do horario que estava fixo no codigo",
+      "Dia marcado sem entrega na grade aparece como 'Hoje sem entrega · somente retirada'",
+      "Enquanto a grade de entrega nao for salva, a loja mantem o texto anterior",
+    ],
+  },
   {
     version: "1.00.17",
     data: "2026-11-28",

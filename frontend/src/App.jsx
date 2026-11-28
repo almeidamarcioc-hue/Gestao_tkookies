@@ -265,11 +265,40 @@ export default function App() {
     }).catch(() => {});
   }, []);
 
+  // Janela de entrega de hoje, vinda da grade configurada em Configurações.
+  // Retorna null quando o parâmetro ainda não foi definido, para a loja manter
+  // o texto antigo em vez de ficar sem informação.
+  const getJanelaEntrega = (cfg) => {
+    if (!cfg.delivery_hours) return null;
+    try {
+      const grade = typeof cfg.delivery_hours === 'string'
+        ? JSON.parse(cfg.delivery_hours)
+        : cfg.delivery_hours;
+      const hoje = grade.find(d => Number(d.day) === new Date().getDay());
+      if (!hoje || !hoje.open) return { entrega: false };
+      return { entrega: true, faixa: `${hoje.open_time}–${hoje.close_time}` };
+    } catch {
+      return null;
+    }
+  };
+
   const getStoreStatus = (cfg) => {
     // Quando "Hoje somente retirada" está ligado nas configurações, substitui a
     // informação de entregas/retiradas — o horário do dia é mantido.
     const somenteRetirada = cfg.somente_retirada_hoje === 'true' || cfg.somente_retirada_hoje === true;
-    const infoEntrega = somenteRetirada ? 'Hoje somente retirada 14–17h' : 'Entregas e Retiradas 14–17h';
+    const janela = getJanelaEntrega(cfg);
+    const faixa = janela?.entrega ? janela.faixa : '14–17h';
+
+    let infoEntrega;
+    if (janela && !janela.entrega) {
+      // Dia sem entrega na grade: retirada é a única opção, independentemente
+      // do interruptor "Hoje somente retirada".
+      infoEntrega = 'Hoje sem entrega · somente retirada';
+    } else if (somenteRetirada) {
+      infoEntrega = `Hoje somente retirada ${faixa}`;
+    } else {
+      infoEntrega = `Entregas e Retiradas ${faixa}`;
+    }
 
     if (!cfg.opening_hours) return { open: null, label: infoEntrega };
     try {

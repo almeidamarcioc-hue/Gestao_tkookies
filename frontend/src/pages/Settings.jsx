@@ -432,7 +432,7 @@ export default function Settings() {
                   <Box>
                     <Typography variant="body2" fontWeight={700}>Hoje somente retirada</Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Na loja, mostra &quot;Hoje somente retirada 14–17h&quot; no lugar de &quot;Entregas e Retiradas 14–17h&quot;
+                      Na loja, mostra &quot;Hoje somente retirada&quot; no lugar de &quot;Entregas e Retiradas&quot;, mantendo a janela da grade de entrega
                     </Typography>
                   </Box>
                 }
