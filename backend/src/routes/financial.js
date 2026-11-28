@@ -64,6 +64,50 @@ router.post("/backfill-pedidos", async (req, res) => {
   }
 });
 
+// SINCRONIZA pedidos.status_financeiro com o criterio Finalizado = Pago.
+// Coluna legada, hoje nao lida por nenhuma rota; mantida coerente para consultas diretas.
+router.post("/sincronizar-status-pedidos", async (req, res) => {
+  const dryRun = req.body?.dry_run !== false;
+  const client = await pool.connect();
+  try {
+    const previa = await client.query(`
+      SELECT status,
+             COUNT(*)::int AS qtd
+      FROM pedidos
+      WHERE status = 'Finalizado'
+        AND COALESCE(status_financeiro, '') <> 'Pago'
+      GROUP BY status
+    `);
+    const aAtualizar = previa.rows.reduce((a, r) => a + r.qtd, 0);
+
+    if (dryRun) {
+      return res.json({ dry_run: true, a_atualizar: aAtualizar });
+    }
+
+    await client.query("BEGIN");
+    const upd = await client.query(`
+      UPDATE pedidos
+         SET status_financeiro = 'Pago',
+             data_pagamento = COALESCE(data_pagamento, data_pedido)
+       WHERE status = 'Finalizado'
+         AND COALESCE(status_financeiro, '') <> 'Pago'
+    `);
+    await client.query("COMMIT");
+
+    const conferencia = await client.query(`
+      SELECT status, status_financeiro, COUNT(*)::int AS qtd
+      FROM pedidos GROUP BY status, status_financeiro ORDER BY status, status_financeiro
+    `);
+    res.json({ dry_run: false, atualizados: upd.rowCount, conferencia: conferencia.rows });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao sincronizar status_financeiro:", error);
+    res.status(500).json({ error: "Erro ao sincronizar status financeiro dos pedidos", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
 // LISTAR LANÇAMENTOS
 router.get("/", async (req, res) => {
   try {
