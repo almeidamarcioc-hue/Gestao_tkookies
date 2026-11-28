@@ -71,6 +71,10 @@ export default function ClientProfile({ user, onUserUpdate, addToCart, onLogout 
       alert("Por favor, informe sua senha atual para alterar a senha.");
       return;
     }
+    if ((formData.telefone || "").replace(/\D/g, "").length < 8) {
+      alert("Informe um telefone válido.");
+      return;
+    }
     if (!(formData.data_nascimento || "").slice(0, 10)) {
       alert("Informe sua data de nascimento.");
       return;
@@ -180,7 +184,7 @@ export default function ClientProfile({ user, onUserUpdate, addToCart, onLogout 
               <TextField label="Nome" name="nome" fullWidth value={formData.nome || ""} onChange={handleChange} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField label="Telefone" name="telefone" fullWidth value={formData.telefone || ""} onChange={handleChange} />
+              <TextField label="Telefone" name="telefone" fullWidth required value={formData.telefone || ""} onChange={handleChange} />
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField

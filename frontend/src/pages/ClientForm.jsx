@@ -28,6 +28,10 @@ export default function ClientForm() {
       alert("O nome é obrigatório.");
       return;
     }
+    if (telefone.replace(/\D/g, "").length < 8) {
+      alert("O telefone é obrigatório.");
+      return;
+    }
     if (!dataNascimento) {
       alert("A data de nascimento é obrigatória.");
       return;
@@ -86,7 +90,7 @@ export default function ClientForm() {
             <TextField label="Nome Completo" fullWidth required value={nome} onChange={(e) => setNome(e.target.value)} />
           </Grid>
           <Grid item xs={12} md={4}>
-            <TextField label="Telefone" fullWidth value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+            <TextField label="Telefone" fullWidth required value={telefone} onChange={(e) => setTelefone(e.target.value)} />
           </Grid>
           <Grid item xs={12} md={3}>
             <TextField

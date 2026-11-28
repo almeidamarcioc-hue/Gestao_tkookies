@@ -11,6 +11,17 @@ async function addColumnSafe(table, columnDef) {
   }
 }
 
+// CREATE INDEX aceita IF NOT EXISTS; o try evita derrubar o boot se houver
+// dado duplicado preexistente (o indice simplesmente nao e criado).
+async function addIndexSafe(nome, sql) {
+  try {
+    await pool.query(sql);
+    return `[index] OK: ${nome}`;
+  } catch (e) {
+    return `[index] Erro ${nome}: ${e.message}`;
+  }
+}
+
 // Constraints nao aceitam IF NOT EXISTS no Postgres; checa no catalogo antes.
 // Nunca derruba o boot: se houver dado orfao, registra o erro e segue.
 async function addConstraintSafe(nome, sql) {
@@ -271,6 +282,15 @@ export async function initDatabase() {
     // Garante colunas de acesso do revendedor em tabelas antigas (criadas sem login/senha)
     logs.push(await addColumnSafe("clientes", "ativo BOOLEAN DEFAULT TRUE"));
     logs.push(await addColumnSafe("clientes", "data_nascimento DATE"));
+    // Telefone unico apenas entre cadastros ATIVOS: os inativos das mesclagens
+    // mantem de proposito o telefone do cadastro que os absorveu.
+    // Compara pelos ultimos 9 digitos, igual a verificacao de duplicidade.
+    logs.push(await addIndexSafe(
+      "clientes_telefone_ativo_uidx",
+      `CREATE UNIQUE INDEX IF NOT EXISTS clientes_telefone_ativo_uidx
+         ON clientes (RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 9))
+       WHERE COALESCE(ativo, TRUE) = TRUE AND COALESCE(telefone, '') <> ''`
+    ));
     logs.push(await addColumnSafe("revendedores", "login VARCHAR(100)"));
     logs.push(await addColumnSafe("revendedores", "senha VARCHAR(255)"));
     // Revenda: produto disponível para produção sob demanda + previsão de entrega no pedido

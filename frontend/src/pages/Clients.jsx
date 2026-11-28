@@ -46,6 +46,10 @@ export default function Clients() {
   }
 
   async function handleSaveEdit() {
+    if ((editItem.telefone || "").replace(/\D/g, "").length < 8) {
+      alert("Informe um telefone válido para o cliente.");
+      return;
+    }
     if (!(editItem.data_nascimento || "").slice(0, 10)) {
       alert("Informe a data de nascimento do cliente.");
       return;
@@ -202,7 +206,15 @@ export default function Clients() {
                   <TextField label="Nome" fullWidth required value={editItem.nome} onChange={e => setEditItem({...editItem, nome: e.target.value})} />
                 </Grid>
                 <Grid item xs={12} md={4}>
-                  <TextField label="Telefone" fullWidth value={editItem.telefone} onChange={e => setEditItem({...editItem, telefone: e.target.value})} />
+                  <TextField
+                    label="Telefone"
+                    fullWidth
+                    required
+                    value={editItem.telefone || ""}
+                    onChange={e => setEditItem({...editItem, telefone: e.target.value})}
+                    error={(editItem.telefone || "").replace(/\D/g, "").length < 8}
+                    helperText={(editItem.telefone || "").replace(/\D/g, "").length < 8 ? "Obrigatorio" : " "}
+                  />
                 </Grid>
                 <Grid item xs={12} md={3}>
                   <TextField

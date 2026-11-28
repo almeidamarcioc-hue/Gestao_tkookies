@@ -160,6 +160,11 @@ CREATE TABLE IF NOT EXISTS revendedores (
   senha VARCHAR(255),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- Telefone unico entre cadastros ativos (inativos de mesclagem repetem de proposito).
+CREATE UNIQUE INDEX IF NOT EXISTS clientes_telefone_ativo_uidx
+  ON clientes (RIGHT(REGEXP_REPLACE(COALESCE(telefone, ''), '[^0-9]', '', 'g'), 9))
+  WHERE COALESCE(ativo, TRUE) = TRUE AND COALESCE(telefone, '') <> '';
+
 -- FK de pedidos.revendedor_id: declarada aqui porque "pedidos" e criada antes
 -- de "revendedores" neste arquivo.
 ALTER TABLE pedidos

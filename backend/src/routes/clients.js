@@ -33,6 +33,19 @@ async function atualizarCliente({ id, nome, telefone, endereco, numero, compleme
   return pool.query(sql, valores);
 }
 
+// Telefone precisa de pelo menos 8 digitos, o mesmo piso da verificacao de
+// duplicidade. Mascara e formatacao sao ignoradas.
+function telefoneValido(valor) {
+  return String(valor || "").replace(/\D/g, "").length >= 8;
+}
+
+// O indice unico parcial de telefone devolve 23505; traduz para mensagem util
+// em vez de 500 generico.
+function erroTelefoneDuplicado(error) {
+  return error && error.code === '23505' &&
+    String(error.constraint || "").includes('clientes_telefone_ativo_uidx');
+}
+
 // Aceita apenas AAAA-MM-DD plausivel: nao pode ser futura nem anterior a 1900.
 function dataNascimentoValida(valor) {
   const texto = String(valor || "").slice(0, 10);
@@ -341,6 +354,9 @@ router.post("/", async (req, res) => {
   console.log("Criando cliente:", nome, "Login:", login);
   // O cadastro rapido do pedido manual cria so nome/telefone de proposito;
   // o modal de "completar cadastro" cobra o resto depois.
+  if (!telefoneValido(telefone)) {
+    return res.status(400).json({ error: "Telefone e obrigatorio." });
+  }
   if (!cadastro_rapido && !dataNascimentoValida(data_nascimento)) {
     return res.status(400).json({ error: "Data de nascimento e obrigatoria." });
   }
@@ -368,6 +384,9 @@ router.post("/", async (req, res) => {
     res.status(201).json({ message: "Cliente criado!", cliente: criado.rows[0] });
   } catch (error) {
     console.error("Erro ao criar cliente:", error);
+    if (erroTelefoneDuplicado(error)) {
+      return res.status(409).json({ error: "Este telefone já está cadastrado em outro cliente ativo." });
+    }
     if (error.code === '23505' || error.code === 'ER_DUP_ENTRY' || (error.message && error.message.includes('Duplicate entry'))) {
       return res.status(409).json({ error: "Este login já está em uso. Escolha outro." });
     }
@@ -489,6 +508,9 @@ router.put("/:id", authenticateToken, async (req, res) => {
   }
   const { nome, telefone, endereco, numero, complemento, bairro, cidade, senha, senha_atual, is_revendedor, login, data_nascimento } = req.body;
   const isAdmin = req.user.role === 'admin';
+  if (!telefoneValido(telefone)) {
+    return res.status(400).json({ error: "Telefone e obrigatorio." });
+  }
   if (!dataNascimentoValida(data_nascimento)) {
     return res.status(400).json({ error: "Data de nascimento e obrigatoria." });
   }
@@ -536,6 +558,12 @@ router.put("/:id", authenticateToken, async (req, res) => {
     }
     res.json({ message: "Cliente atualizado!" });
   } catch (error) {
+    if (erroTelefoneDuplicado(error)) {
+      return res.status(409).json({ error: "Este telefone já está cadastrado em outro cliente ativo." });
+    }
+    if (error.code === '23505') {
+      return res.status(409).json({ error: "Este login já está em uso por outro cliente." });
+    }
     console.error("Erro ao atualizar cliente:", error);
     res.status(500).json({ error: "Erro ao atualizar cliente", details: error.message });
   }

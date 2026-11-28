@@ -291,6 +291,7 @@ export default function OrderForm({ clientUser, isAdmin }) {
 
   async function salvarFicha() {
     if (!fichaCliente?.nome?.trim()) { alert("Informe o nome do cliente."); return; }
+    if ((fichaCliente?.telefone || "").replace(/\D/g, "").length < 8) { alert("Informe o telefone do cliente."); return; }
     if (!fichaCliente?.data_nascimento) { alert("Informe a data de nascimento."); return; }
     setSalvandoFicha(true);
     try {
@@ -319,6 +320,10 @@ export default function OrderForm({ clientUser, isAdmin }) {
 
   async function cadastrarClienteRapido() {
     if (!novoClienteNome) return;
+    if (novoClienteTel.replace(/\D/g, "").length < 8) {
+      alert("Informe o telefone do cliente.");
+      return;
+    }
     try {
       const res = await api.post("/clientes", {
         nome: novoClienteNome,
@@ -567,7 +572,7 @@ export default function OrderForm({ clientUser, isAdmin }) {
         <DialogTitle>Novo Cliente Rápido</DialogTitle>
         <DialogContent>
           <TextField autoFocus margin="dense" label="Nome" fullWidth value={novoClienteNome} onChange={e => setNovoClienteNome(e.target.value)} />
-          <TextField margin="dense" label="Telefone" fullWidth value={novoClienteTel} onChange={e => setNovoClienteTel(e.target.value)} />
+          <TextField margin="dense" label="Telefone" fullWidth required value={novoClienteTel} onChange={e => setNovoClienteTel(e.target.value)} />
         </DialogContent>
         <DialogActions><Button onClick={() => setOpenClientModal(false)}>Cancelar</Button><Button onClick={cadastrarClienteRapido} variant="contained">Salvar</Button></DialogActions>
       </Dialog>
@@ -600,7 +605,7 @@ export default function OrderForm({ clientUser, isAdmin }) {
                 onChange={e => setFichaCliente({ ...fichaCliente, nome: e.target.value })} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField label="Telefone" fullWidth value={fichaCliente?.telefone || ""}
+              <TextField label="Telefone" fullWidth required value={fichaCliente?.telefone || ""}
                 onChange={e => setFichaCliente({ ...fichaCliente, telefone: e.target.value })} />
             </Grid>
             <Grid item xs={12} md={3}>

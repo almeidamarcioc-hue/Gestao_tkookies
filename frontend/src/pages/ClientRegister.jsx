@@ -65,6 +65,10 @@ export default function ClientRegister() {
       alert("Preencha os campos obrigatórios (Nome, Login, Senha)");
       return;
     }
+    if ((formData.telefone || "").replace(/\D/g, "").length < 8) {
+      alert("Informe um telefone válido.");
+      return;
+    }
     if (!formData.data_nascimento) {
       alert("Informe a data de nascimento.");
       return;
