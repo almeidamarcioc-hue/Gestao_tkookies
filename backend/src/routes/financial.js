@@ -5,20 +5,31 @@ const router = Router();
 
 // Seleciona os pedidos que ainda não possuem lançamento financeiro.
 // Finalizado entra como Pago; os demais como Pendente. Cancelados ficam de fora.
+// Nome do pagador: em pedido de revendedor o revendedor vem primeiro; nos demais,
+// o cliente. O mesmo id pode existir nas duas tabelas, entao a ordem importa.
+const NOME_PAGADOR = `
+  CASE WHEN p.tipo_cliente = 'revendedor'
+       THEN COALESCE(NULLIF(TRIM(r.razao_social), ''), NULLIF(TRIM(r.nome_contato), ''),
+                     NULLIF(TRIM(c.nome), ''), 'Cliente')
+       ELSE COALESCE(NULLIF(TRIM(c.nome), ''), NULLIF(TRIM(r.razao_social), ''),
+                     NULLIF(TRIM(r.nome_contato), ''), 'Cliente')
+  END`;
+
+const JOIN_PAGADOR = `
+  LEFT JOIN clientes c ON c.id = p.cliente_id
+  LEFT JOIN revendedores r
+    ON r.id = COALESCE(p.revendedor_id,
+                       CASE WHEN p.tipo_cliente = 'revendedor' THEN p.cliente_id END)`;
+
 const SELECT_PEDIDOS_SEM_LANCAMENTO = `
   SELECT 'Entrada' AS tipo,
-         'Pedido #' || p.id || ' - ' ||
-           COALESCE(NULLIF(TRIM(c.nome), ''), NULLIF(TRIM(r.razao_social), ''),
-                    NULLIF(TRIM(r.nome_contato), ''), 'Cliente') AS descricao,
+         'Pedido #' || p.id || ' - ' || (${NOME_PAGADOR}) AS descricao,
          COALESCE(p.valor_total, 0) AS valor,
          p.data_pedido::date AS data_vencimento,
          CASE WHEN p.status = 'Finalizado' THEN 'Pago' ELSE 'Pendente' END AS status,
          p.id AS pedido_id
   FROM pedidos p
-  LEFT JOIN clientes c ON c.id = p.cliente_id
-  LEFT JOIN revendedores r
-    ON r.id = COALESCE(p.revendedor_id,
-                       CASE WHEN p.tipo_cliente = 'revendedor' THEN p.cliente_id END)
+  ${JOIN_PAGADOR}
   WHERE p.status <> 'Cancelado'
     AND NOT EXISTS (
       SELECT 1 FROM lancamentos_financeiros l WHERE l.pedido_id = p.id
@@ -103,6 +114,56 @@ router.post("/sincronizar-status-pedidos", async (req, res) => {
     try { await client.query("ROLLBACK"); } catch (e) {}
     console.error("Erro ao sincronizar status_financeiro:", error);
     res.status(500).json({ error: "Erro ao sincronizar status financeiro dos pedidos", details: error.message });
+  } finally {
+    client.release();
+  }
+});
+
+// CORRIGE a descricao dos lancamentos ligados a pedido, aplicando a regra de
+// nome do pagador. Idempotente: so altera o que esta divergente.
+router.post("/corrigir-descricoes", async (req, res) => {
+  const dryRun = req.body?.dry_run !== false;
+  const DESC_CORRETA = `'Pedido #' || p.id || ' - ' || (${NOME_PAGADOR})`;
+  const client = await pool.connect();
+  try {
+    const previa = await client.query(`
+      SELECT l.id, l.pedido_id, l.valor,
+             l.descricao AS atual,
+             ${DESC_CORRETA} AS correta
+        FROM lancamentos_financeiros l
+        JOIN pedidos p ON p.id = l.pedido_id
+        ${JOIN_PAGADOR}
+       WHERE l.descricao LIKE 'Pedido #%'
+         AND l.descricao <> ${DESC_CORRETA}
+       ORDER BY l.pedido_id
+    `);
+    const linhas = previa.rows;
+    const resumo = {
+      total: linhas.length,
+      valor_total: linhas.reduce((a, l) => a + Number(l.valor || 0), 0),
+    };
+    if (dryRun) return res.json({ dry_run: true, resumo, amostra: linhas.slice(0, 10) });
+
+    await client.query("BEGIN");
+    const upd = await client.query(`
+      UPDATE lancamentos_financeiros alvo
+         SET descricao = origem.correta
+        FROM (
+          SELECT l.id, ${DESC_CORRETA} AS correta
+            FROM lancamentos_financeiros l
+            JOIN pedidos p ON p.id = l.pedido_id
+            ${JOIN_PAGADOR}
+           WHERE l.descricao LIKE 'Pedido #%'
+             AND l.descricao <> ${DESC_CORRETA}
+        ) AS origem
+       WHERE alvo.id = origem.id
+    `);
+    await client.query("COMMIT");
+    res.json({ dry_run: false, corrigidos: upd.rowCount, resumo });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch (e) {}
+    console.error("Erro ao corrigir descricoes:", error);
+    res.status(500).json({ error: "Erro ao corrigir descricoes", details: error.message });
   } finally {
     client.release();
   }
