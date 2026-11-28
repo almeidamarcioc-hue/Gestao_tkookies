@@ -1,9 +1,21 @@
 // Versão do sistema — atualizar a cada release antes do merge para main
 
-export const APP_VERSION = "1.00.12";
+export const APP_VERSION = "1.00.13";
 
 // Histórico de versões
 export const CHANGELOG = [
+  {
+    version: "1.00.13",
+    data: "2026-11-28",
+    descricao: "Telefone unico por cliente e estabilidade no deploy",
+    itens: [
+      "Telefone passou a ser obrigatorio em todos os cadastros de cliente, inclusive no cadastro rapido do pedido manual",
+      "Telefone agora e unico entre clientes ativos: tentar repetir devolve aviso claro em vez de erro generico",
+      "Os 6 cadastros que compartilhavam o telefone de preenchimento 55999999999 receberam numeros sequenciais distintos",
+      "Cadastros inativados por mesclagem mantem o telefone do cadastro que os absorveu, sem conflitar com a nova regra",
+      "Correcao: apos um deploy que adiciona coluna, a API respondia erro por alguns minutos — agora ela so atende requisicoes depois que as migracoes terminam",
+    ],
+  },
   {
     version: "1.00.12",
     data: "2026-11-28",
